@@ -3,6 +3,14 @@
 
   const { pages, starts } = JSON.parse(document.getElementById("deck").textContent);
   const stage = document.getElementById("stage");
+  const slides = document.getElementById("slides");
+  // Isolate the second view's SVG IDs so its glyphs, gradients and clip paths
+  // resolve against the same page inside the lens.
+  const lens = document.getElementById("lens-view").attachShadow({ mode: "open" });
+  const laser = document.getElementById("laser");
+  const laserButton = document.getElementById("toggle-laser");
+  const spotlight = document.getElementById("spotlight");
+  const zoom = document.getElementById("zoom");
   const controls = document.getElementById("controls");
   const position = document.getElementById("position");
   const prev = document.getElementById("prev");
@@ -13,13 +21,14 @@
   let active;
   let playback;
   let idleTimer;
+  let pointer = null;
 
   function mount(page) {
     const frame = document.createElement("div");
     frame.className = "frame";
     const svg = new DOMParser().parseFromString(page.svg, "image/svg+xml").documentElement;
     frame.append(document.importNode(svg, true));
-    stage.append(frame);
+    slides.append(frame);
     const box = frame.firstElementChild.viewBox.baseVal;
     stage.style.setProperty("--aspect", box.width / box.height);
     return frame;
@@ -31,7 +40,38 @@
     if (!playback) return;
     playback.outgoing?.remove();
     for (const animation of playback.animations) animation.cancel();
+    for (const animation of playback.lensAnimations) animation.cancel();
+    lens.querySelector('.frame[aria-hidden="true"]')?.remove();
     playback = null;
+  }
+
+  // Look up the same element in the cloned page by its path from #slides.
+  function lensCopy(node) {
+    if (node === slides) return lens;
+    const parent = node.parentElement;
+    return lensCopy(parent).children[Array.prototype.indexOf.call(parent.children, node)];
+  }
+
+  function refreshLens() {
+    if (playback) {
+      for (const animation of playback.lensAnimations) animation.cancel();
+      playback.lensAnimations.length = 0;
+    }
+    lens.replaceChildren();
+    if (stage.dataset.tool !== "zoom") return;
+    for (const frame of slides.children) {
+      const copy = frame.cloneNode(true);
+      copy.setAttribute("part", "frame");
+      copy.firstElementChild.setAttribute("part", "page");
+      lens.append(copy);
+    }
+    // Use the same timeline even when Z is pressed halfway through a transition.
+    for (const source of playback?.animations ?? []) {
+      const effect = source.effect;
+      const mirror = lensCopy(effect.target).animate(effect.getKeyframes(), effect.getTiming());
+      if (source.startTime !== null) mirror.startTime = source.startTime;
+      playback.lensAnimations.push(mirror);
+    }
   }
 
   function tween(node, from, to, duration) {
@@ -130,7 +170,7 @@
     index = target;
     active = mount(pages[index]);
     oldFrame?.setAttribute("aria-hidden", "true");
-    const job = playback = { outgoing: oldFrame, animations: [] };
+    const job = playback = { outgoing: oldFrame, animations: [], lensAnimations: [] };
     const adjacent = animate && oldFrame && Math.abs(index - previous) === 1;
     if (adjacent && !reducedMotion.matches) {
       const forward = index > previous;
@@ -153,16 +193,60 @@
         if (playback === job) settle();
       }, () => {}); // Navigation cancels animations belonging to the previous job.
     }
+    refreshLens();
   }
 
   function showControls(show) {
     controls.classList.toggle("visible", show);
-    document.body.classList.remove("idle");
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
       controls.classList.remove("visible");
-      document.body.classList.add("idle");
     }, 1800);
+  }
+
+  function setTool(tool) {
+    stage.dataset.tool = tool;
+    refreshLens();
+    spotlight.setAttribute("aria-pressed", String(tool === "spotlight"));
+    zoom.setAttribute("aria-pressed", String(tool === "zoom"));
+  }
+
+  function toggleTool(tool) {
+    setTool(stage.dataset.tool === tool ? "pointer" : tool);
+  }
+
+  function toggleLaser() {
+    laser.hidden = !laser.hidden;
+    laserButton.setAttribute("aria-pressed", String(!laser.hidden));
+  }
+
+  function updatePointer() {
+    if (!pointer) return;
+    // Measure the unscaled slide viewport so the zoom never feeds back into
+    // the pointer coordinates. Percentages also preserve focus between slides.
+    const rect = stage.getBoundingClientRect();
+    const x = (pointer.x - rect.left) / rect.width;
+    const y = (pointer.y - rect.top) / rect.height;
+    const inside = x >= 0 && x <= 1 && y >= 0 && y <= 1;
+    stage.classList.toggle("pointing", inside);
+    if (inside) {
+      stage.style.setProperty("--focus-x", `${x * 100}%`);
+      stage.style.setProperty("--focus-y", `${y * 100}%`);
+    }
+  }
+
+  function clearPointer() {
+    pointer = null;
+    stage.classList.remove("pointing");
+  }
+
+  function trackPointer(e) {
+    if (e.pointerType === "touch") {
+      clearPointer();
+      return;
+    }
+    pointer = { x: e.clientX, y: e.clientY };
+    updatePointer();
   }
 
   async function toggleFullscreen() {
@@ -177,7 +261,18 @@
   fullscreen.addEventListener("click", toggleFullscreen);
   document.addEventListener("fullscreenchange", () => {
     fullscreen.setAttribute("aria-pressed", String(!!document.fullscreenElement));
+    updatePointer();
   });
+  laserButton.addEventListener("click", toggleLaser);
+  spotlight.addEventListener("click", () => toggleTool("spotlight"));
+  zoom.addEventListener("click", () => toggleTool("zoom"));
+  stage.addEventListener("pointerenter", trackPointer);
+  stage.addEventListener("pointermove", trackPointer);
+  stage.addEventListener("pointerleave", clearPointer);
+  stage.addEventListener("pointercancel", clearPointer);
+  window.addEventListener("blur", clearPointer);
+  window.addEventListener("resize", updatePointer);
+  new ResizeObserver(updatePointer).observe(stage);
   prev.addEventListener("click", () => go(index - 1));
   next.addEventListener("click", () => go(index + 1));
   document.addEventListener("pointermove", e => showControls(e.clientY > innerHeight - 72));
@@ -188,7 +283,7 @@
   });
   document.addEventListener("keydown", e => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
-    if ((e.key === " " || e.key === "Enter") && e.target.closest("button")) return;
+    if ((e.key === " " || e.key === "Enter") && e.target.closest?.("button")) return;
     switch (e.key) {
       case "ArrowRight": case "ArrowDown": case "PageDown": case " ": case "Enter":
         go(index + 1); break;
@@ -197,10 +292,15 @@
       case "Home": go(0, false); break;
       case "End": go(pages.length - 1, false); break;
       case "f": case "F": if (document.fullscreenEnabled) toggleFullscreen(); break;
+      case "p": case "P": if (!e.repeat) toggleLaser(); break;
+      case "s": case "S": if (!e.repeat) toggleTool("spotlight"); break;
+      case "z": case "Z": if (!e.repeat) toggleTool("zoom"); break;
+      case "Escape":
+        if (stage.dataset.tool === "pointer") return;
+        setTool("pointer"); break;
       default: return;
     }
     e.preventDefault();
   });
   go(0, false);
-  document.body.classList.add("idle");
 })();

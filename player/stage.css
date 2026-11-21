@@ -1,12 +1,51 @@
 * { box-sizing: border-box; }
 html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #000; }
 body { font: 14px system-ui, sans-serif; color: #fff; touch-action: manipulation; }
-#stage, .frame { position: absolute; inset: 0; overflow: hidden; }
-.frame { background: #000; }
-.frame > svg { width: 100%; height: 100%; display: block; }
-body.idle #stage { cursor: none; }
+#stage, #slides, #lens, #lens-view, .frame, #lens-view::part(frame) {
+  position: absolute; inset: 0; overflow: hidden;
+}
+.frame, #lens-view::part(frame) { background: #000; }
+.frame > svg, #lens-view::part(page) { width: 100%; height: 100%; display: block; }
+#stage, #stage a { cursor: none; }
+#stage {
+  --focus-x: 50%;
+  --focus-y: 50%;
+  --focus-radius: clamp(48px, 13vmin, 200px);
+  inset: 50% auto auto 50%; transform: translate(-50%, -50%);
+  width: min(100vw, calc(100vh * var(--aspect, 1.77778)));
+  aspect-ratio: var(--aspect, 1.77778);
+}
+#lens {
+  display: none; pointer-events: none;
+  clip-path: circle(var(--focus-radius) at var(--focus-x) var(--focus-y));
+}
+#stage[data-tool="zoom"].pointing #lens { display: block; }
+#lens-view {
+  transform-origin: var(--focus-x) var(--focus-y);
+  transform: scale(2);
+}
+#lens::after {
+  content: ""; position: absolute; left: var(--focus-x); top: var(--focus-y);
+  width: calc(2 * var(--focus-radius)); aspect-ratio: 1;
+  border-radius: 50%; transform: translate(-50%, -50%);
+  box-shadow: inset 0 0 0 2px white, inset 0 0 0 3px #0009;
+}
+#stage[data-tool="spotlight"]::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at var(--focus-x) var(--focus-y),
+    transparent var(--focus-radius), rgb(0 0 0 / 72%) calc(var(--focus-radius) * 1.15));
+}
+#laser {
+  position: absolute; z-index: 1; left: var(--focus-x); top: var(--focus-y);
+  width: clamp(11px, 1.4vmin, 20px); aspect-ratio: 1; transform: translate(-50%, -50%);
+  border: 2px solid white; border-radius: 50%; background: #ed313d;
+  box-shadow: 0 0 0 1px #0008, 0 0 6px #ac152b80;
+  pointer-events: none; visibility: hidden;
+}
+#stage.pointing #laser { visibility: visible; }
 #controls {
   position: fixed; bottom: max(14px, env(safe-area-inset-bottom)); left: 50%;
+  width: max-content; max-width: calc(100vw - 12px);
   transform: translate(-50%, 6px); display: flex; align-items: center; gap: 3px;
   padding: 4px 6px; border: 1px solid #ffffff30; border-radius: 12px;
   background: #171b20f5; box-shadow: 0 4px 20px #0003;
@@ -20,6 +59,7 @@ button {
   display: grid; place-items: center; background: transparent; color: inherit; cursor: pointer;
 }
 button:hover, button:focus-visible { background: #ffffff20; }
+button[aria-pressed="true"] { background: #29444a; color: #b7eff2; }
 button:focus-visible { outline: 2px solid #ade9ee; }
 button:disabled { opacity: .28; cursor: default; }
 button svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; }
@@ -27,8 +67,3 @@ button svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; }
 #position small { color: #c0cadd; margin-left: 8px; }
 #fullscreen { border-left: 1px solid #ffffff30; border-radius: 0 7px 7px 0; }
 @media (prefers-reduced-motion: reduce) { #controls { transition: none; } }
-#stage {
-  inset: 50% auto auto 50%; transform: translate(-50%, -50%);
-  width: min(100vw, calc(100vh * var(--aspect, 1.77778)));
-  aspect-ratio: var(--aspect, 1.77778);
-}
