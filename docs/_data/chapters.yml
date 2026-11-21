@@ -9,7 +9,7 @@
   detail: 段落や図の一部分を差し替え、背景や見出しを固定する。
 - file: reference
   title: CLI・関数リファレンス
-  detail: 引数、効果の対応表、既定値、プロジェクトルートの解決順。
+  detail: 全20関数の引数、戻り値、動かせる原稿例と CLI の使い方。
 - file: presenting
   title: 投影操作とトラブル対応
   detail: キー操作、レーザー、ルーペ、ビルドや投影で困ったときの対処。

@@ -69,4 +69,8 @@ python3 -m pip wheel --no-deps . -w dist
 
 各章の本文は `docs/` 直下の Markdown、目次は `docs/_data/chapters.yml`、共通レイアウトは `docs/_layouts/manual.html` にあります。GitHub Pages の公開元は `main` ブランチの `/docs` です。変更を反映すると Jekyll が HTML を生成します。公開の結果はリポジトリの Actions で `pages build and deployment` を確認できます。
 
-入門のコード例とダウンロード用原稿は同じ `docs/examples/first-talk.typ` を使っています。トップのプレビューは `demo.typ` の各表示状態を画像化したものです。デモを変更したら `typst compile --ppi 128 demo.typ 'frame-{p}.png'` で再描画し、対応する `docs/assets/frame-*.webp` とキャプションを更新してください。
+入門のコード例とダウンロード用原稿は同じ `docs/examples/first-talk.typ` を使っています。トップのデモは `demo.typ`、各関数の実行例は `docs/functions/examples/*.typ` から作ります。原稿、ヘルパー、プレーヤーを変更したら、リポジトリのルートで次を実行し、更新した HTML を原稿と一緒にコミットしてください。
+
+```sh
+python3 scripts/build_docs_examples.py
+```

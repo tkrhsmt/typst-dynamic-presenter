@@ -5,16 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="{{ page.description | escape }}">
   <title>{{ page.title | escape }} | {{ site.title }}</title>
-  <link rel="stylesheet" href="assets/manual.css">
+  <link rel="stylesheet" href="{{ '/assets/manual.css' | relative_url }}">
+  {% if page.home or page.function %}<script defer src="{{ '/assets/preview.js' | relative_url }}"></script>{% endif %}
 </head>
 <body id="top">
   <a class="skip" href="#main">本文へ移動</a>
   <header class="mast">
     <div class="mast-inner">
-      <a class="brand" href="./"><span class="mark" aria-hidden="true"></span>{{ site.title }}</a>
+      <a class="brand" href="{{ '/' | relative_url }}"><span class="mark" aria-hidden="true"></span>{{ site.title }}</a>
       <span class="edition">v{{ site.version }}</span>
       <nav class="top-links" aria-label="クイックリンク">
-        <a href="./#contents">目次</a><a href="reference.html">リファレンス</a><a href="presenting.html#keys">操作早見表</a>
+        <a href="{{ '/' | relative_url }}#contents">目次</a><a href="{{ '/reference.html' | relative_url }}">リファレンス</a><a href="{{ '/presenting.html' | relative_url }}#keys">操作早見表</a>
       </nav>
     </div>
   </header>
@@ -23,21 +24,23 @@
   {% else %}
     <div class="reader">
       <aside><nav aria-label="ドキュメントの章">
-        <a class="toc-title" href="./#contents">ドキュメント目次</a>
+        <a class="toc-title" href="{{ '/' | relative_url }}#contents">ドキュメント目次</a>
         {% for chapter in site.data.chapters %}
-          <a href="{{ chapter.file }}.html"{% if chapter.file == page.chapter %} aria-current="page"{% endif %}>{{ chapter.title }}</a>
+          <a href="{{ chapter.file | append: '.html' | relative_url }}"{% if chapter.file == page.chapter %} aria-current="page"{% endif %}>{{ chapter.title }}</a>
         {% endfor %}
       </nav></aside>
       <main id="main" class="article">
+        {% if page.function %}<a class="function-index" href="{{ '/reference.html' | relative_url }}#functions">関数一覧</a>{% endif %}
         <h1>{{ page.title }}</h1>
         <p class="intro">{{ page.description }}</p>
         {{ content }}
         <nav class="chapter-end" aria-label="ページ間の移動">
-          <a href="./#contents">目次に戻る</a>
+          <a href="{{ '/' | relative_url }}#contents">目次に戻る</a>
+          {% if page.function %}<a href="{{ '/reference.html' | relative_url }}#functions">関数一覧に戻る</a>{% else %}
           {% for chapter in site.data.chapters %}{% if chapter.file == page.chapter %}
             {% assign following = site.data.chapters[forloop.index] %}
-            {% if following %}<a href="{{ following.file }}.html">次章　{{ following.title }}</a>{% endif %}
-          {% endif %}{% endfor %}
+            {% if following %}<a href="{{ following.file | append: '.html' | relative_url }}">次章　{{ following.title }}</a>{% endif %}
+          {% endif %}{% endfor %}{% endif %}
         </nav>
       </main>
     </div>

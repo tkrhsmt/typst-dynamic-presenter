@@ -1,0 +1,14 @@
+<figure class="preview{% unless page.home %} api-preview{% endunless %}">
+  <iframe class="deck" src="{{ include.src }}" title="{{ include.title | escape }}"{% unless page.home %} loading="lazy"{% endunless %} allowfullscreen></iframe>
+  {% if page.home %}<noscript><img src="assets/frame-1.webp" width="1280" height="720" alt="月の公転。地球と月の位置を示した最初のスライド。"></noscript>{% endif %}
+  <figcaption>
+    <div class="preview-meta">
+      <strong>{{ include.title }}</strong>
+      <span class="deck-position" aria-live="polite">クリックで進む · ← → で送り戻し</span>
+    </div>
+    <div class="deck-actions">
+      <span class="deck-buttons" hidden><button type="button" data-prev>戻る</button><button type="button" data-next>進む</button></span>
+      <a href="{{ include.src }}">大きく表示</a>
+    </div>
+  </figcaption>
+</figure>

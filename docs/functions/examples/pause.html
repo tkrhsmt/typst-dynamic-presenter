@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>pause</title>
+<style>* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #000; }
+body { font: 14px system-ui, sans-serif; color: #fff; touch-action: manipulation; }
+#stage, #slides, #lens, #lens-view, .frame, #lens-view::part(frame) {
+  position: absolute; inset: 0; overflow: hidden;
+}
+.frame, #lens-view::part(frame) { background: #000; }
+#slides { isolation: isolate; }
+.frame > svg, #lens-view::part(page) { width: 100%; height: 100%; display: block; }
+#stage, #stage a { cursor: none; }
+#stage {
+  --focus-x: 50%;
+  --focus-y: 50%;
+  --focus-radius: clamp(48px, 13vmin, 200px);
+  inset: 50% auto auto 50%; transform: translate(-50%, -50%);
+  width: min(100vw, calc(100vh * var(--aspect, 1.77778)));
+  aspect-ratio: var(--aspect, 1.77778);
+}
+#lens {
+  display: none; pointer-events: none;
+  clip-path: circle(var(--focus-radius) at var(--focus-x) var(--focus-y));
+}
+#stage[data-tool="zoom"].pointing #lens { display: block; }
+#lens-view {
+  transform-origin: var(--focus-x) var(--focus-y);
+  transform: scale(2);
+}
+#lens::after {
+  content: ""; position: absolute; left: var(--focus-x); top: var(--focus-y);
+  width: calc(2 * var(--focus-radius)); aspect-ratio: 1;
+  border-radius: 50%; transform: translate(-50%, -50%);
+  box-shadow: inset 0 0 0 2px white, inset 0 0 0 3px #0009;
+}
+#stage[data-tool="spotlight"]::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at var(--focus-x) var(--focus-y),
+    transparent var(--focus-radius), rgb(0 0 0 / 72%) calc(var(--focus-radius) * 1.15));
+}
+#laser {
+  position: absolute; z-index: 1; left: var(--focus-x); top: var(--focus-y);
+  width: clamp(11px, 1.4vmin, 20px); aspect-ratio: 1; transform: translate(-50%, -50%);
+  border: 2px solid white; border-radius: 50%; background: #ed313d;
+  box-shadow: 0 0 0 1px #0008, 0 0 6px #ac152b80;
+  pointer-events: none; visibility: hidden;
+}
+#stage.pointing #laser { visibility: visible; }
+#controls {
+  position: fixed; bottom: max(14px, env(safe-area-inset-bottom)); left: 50%;
+  width: max-content; max-width: calc(100vw - 12px);
+  transform: translate(-50%, 6px); display: flex; align-items: center; gap: 3px;
+  padding: 4px 6px; border: 1px solid #ffffff30; border-radius: 12px;
+  background: #171b20f5; box-shadow: 0 4px 20px #0003;
+  opacity: 0; pointer-events: none; transition: opacity 150ms, transform 150ms;
+}
+#controls.visible, #controls:has(:focus-visible) {
+  opacity: 1; pointer-events: auto; transform: translate(-50%, 0);
+}
+button {
+  width: 40px; height: 38px; border: 0; border-radius: 7px;
+  display: grid; place-items: center; background: transparent; color: inherit; cursor: pointer;
+}
+button:hover, button:focus-visible { background: #ffffff20; }
+button[aria-pressed="true"] { background: #29444a; color: #b7eff2; }
+button:focus-visible { outline: 2px solid #ade9ee; }
+button:disabled { opacity: .28; cursor: default; }
+button svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+#position { padding: 0 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#position small { color: #c0cadd; margin-left: 8px; }
+#fullscreen { border-left: 1px solid #ffffff30; border-radius: 0 7px 7px 0; }
+@media (prefers-reduced-motion: reduce) { #controls { transition: none; } }
+</style>
+</head>
+<body>
+<main id="stage" data-tool="pointer" aria-label="スライド投影画面">
+  <div id="slides"></div>
+  <div id="lens" aria-hidden="true" inert>
+    <div id="lens-view"></div>
+  </div>
+  <div id="laser" aria-hidden="true"></div>
+</main>
+<nav id="controls" aria-label="投影操作">
+  <button id="prev" type="button" aria-label="前へ" title="前へ (←)"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
+  <output id="position" aria-live="polite"></output>
+  <button id="next" type="button" aria-label="次へ" title="次へ (→)"><svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg></button>
+  <button id="toggle-laser" type="button" aria-label="レーザーポインタ" aria-pressed="true" aria-keyshortcuts="P" title="レーザーポインタの表示切り替え (P)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/></svg></button>
+  <button id="spotlight" type="button" aria-label="スポットライト" aria-pressed="false" aria-keyshortcuts="S" title="スポットライト (S)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2"/><circle cx="12" cy="12" r="3"/></svg></button>
+  <button id="zoom" type="button" aria-label="円形ルーペ（2倍）" aria-pressed="false" aria-keyshortcuts="Z" title="円形ルーペ（2倍） (Z)"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5M7 10h6m-3-3v6"/></svg></button>
+  <button id="fullscreen" type="button" aria-label="全画面" title="全画面 (F)"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button>
+</nav>
+<script type="application/json" id="deck">{"pages":[{"svg":"\u003csvg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 841.88976378 473.562992126\" width=\"841.88976378pt\" height=\"473.562992126pt\">\u003cpath fill=\"#ffffff\" fill-rule=\"nonzero\" d=\"M 0 0v 473.562992126h 841.88976378v -473.562992126Z \" />\u003cg transform=\"translate(50 50)\" />\u003cg transform=\"matrix(1 0 0 -1 50 87.5)\">\u003cuse xlink:href=\"#p1-g4CD9EB52450AE407D53A0082DEC495EC\" x=\"0\" y=\"0\" fill=\"#000000\" fill-rule=\"nonzero\" />\u003cuse xlink:href=\"#p1-gE62141A8F07EB9561738D09EFA9CA298\" x=\"25\" y=\"0\" fill=\"#000000\" fill-rule=\"nonzero\" />\u003cuse xlink:href=\"#p1-gA4193B3356D6DDE878C666FD433F7074\" x=\"50\" y=\"0\" fill=\"#000000\" fill-rule=\"nonzero\" />\u003cuse xlink:href=\"#p1-g44C0ADE806B4D882A0282C7CD0A87AAB\" x=\"75\" y=\"0\" fill=\"#000000\" fill-rule=\"nonzero\" />\u003c/g>\u003cg transform=\"matrix(1 0 0 -1 765.59476378 445.932992126)\">\u003cuse xlink:href=\"#p1-g4A1386550F90409EDD32E19B436F5889\" x=\"0\" y=\"0\" fill=\"#aaaaaa\" fill-rule=\"nonzero\" />\u003cuse xlink:href=\"#p1-gA40A5544B59AA1DBD9A6FC5ACDE1279E\" x=\"10.725\" y=\"0\" fill=\"#aaaaaa\" fill-rule=\"nonzero\" />\u003c/g>\u003cg transform=\"matrix(1 0 0 -1 784.91476378 445.932992126)\">\u003cuse xlink:href=\"#p1-g4A1386550F90409EDD32E19B436F5889\" x=\"0\" y=\"0\" fill=\"#aaaaaa\" fill-rule=\"nonzero\" />\u003c/g>\u003cdefs>\u003csymbol id=\"p1-g4CD9EB52450AE407D53A0082DEC495EC\" overflow=\"visible\">\u003cpath d=\"M 0 0m 15.0390625 1.07421875l 1.3671875 -1.46484375q -0.87890625 -0.78125 -1.46484375 -1.46484375q -1.46484375 1.46484375 -3.02734375 3.7109375l 1.66015625 1.171875q 0.5859375 -0.5859375 0.927734375 -1.07421875q 0.341796875 -0.48828125 0.537109375 -0.87890625Z m -7.8125 -3.125q -0.48828125 0.48828125 -1.66015625 1.3671875q 1.46484375 1.3671875 1.953125 1.953125q 0.78125 0.78125 1.46484375 1.7578125l 1.85546875 -1.07421875q -1.85546875 -2.5390625 -3.61328125 -4.00390625Z m -0.9765625 7.8125l -1.66015625 -4.58984375l -1.171875 -3.02734375l -2.05078125 0.78125q 2.34375 6.0546875 2.9296875 7.8125q 0.87890625 -0.5859375 1.953125 -0.9765625Z m -4.8828125 6.0546875l 0.87890625 1.85546875q 0.87890625 -0.29296875 1.806640625 -0.78125q 0.927734375 -0.48828125 1.416015625 -0.78125l -0.9765625 -1.953125q -0.68359375 0.48828125 -3.125 1.66015625Z m 14.94140625 -7.8125v 13.76953125h 2.05078125v -13.76953125h -2.05078125Z m -3.7109375 1.46484375v 2.83203125h -2.83203125v -2.83203125h 2.83203125Z m 0 4.58984375v 2.63671875h -2.83203125v -2.63671875h 2.83203125Z m 0 4.39453125v 2.734375h -2.83203125v -2.734375h 2.83203125Z m -4.8828125 -10.83984375v 15.625h 6.93359375v -15.625h -6.93359375Z m -5.078125 13.96484375l 1.171875 1.66015625q 1.7578125 -1.07421875 2.83203125 -1.953125l -1.07421875 -1.66015625q -0.1953125 0.1953125 -1.26953125 0.87890625q -1.07421875 0.68359375 -1.66015625 1.07421875Z m 17.7734375 -16.89453125v 19.3359375h 2.24609375v -19.82421875q 0 -0.87890625 -0.5859375 -1.26953125q -0.87890625 -0.78125 -3.22265625 -1.171875q -0.29296875 1.07421875 -0.87890625 2.44140625h 1.85546875q 0.29296875 0 0.390625 0.09765625q 0.1953125 0.1953125 0.1953125 0.390625Z \" />\u003c/symbol>\u003csymbol id=\"p1-gE62141A8F07EB9561738D09EFA9CA298\" overflow=\"visible\">\u003cpath d=\"M 0 0m 5.37109375 11.03515625v 2.05078125h 14.0625v -2.05078125h -5.95703125v -3.80859375h 6.0546875v -1.953125h -6.0546875v -4.58984375q 0.48828125 -0.09765625 1.025390625 -0.1953125q 0.537109375 -0.09765625 0.87890625 -0.146484375q 0.341796875 -0.048828125 0.634765625 -0.048828125l 4.58984375 -0.09765625q 1.5625 0 3.02734375 0.09765625q -0.68359375 -1.07421875 -1.07421875 -2.1484375q -5.37109375 0 -7.91015625 0.1953125q -2.734375 0.48828125 -4.39453125 1.3671875q -2.24609375 1.07421875 -4.00390625 3.02734375q -1.171875 -2.34375 -1.66015625 -3.02734375q -0.68359375 -1.07421875 -1.7578125 -2.05078125q -1.26953125 1.26953125 -1.7578125 1.5625q 1.953125 1.953125 2.9296875 4.00390625q 1.07421875 2.24609375 1.953125 5.859375l 2.24609375 -0.390625q -0.09765625 -0.78125 -1.07421875 -3.80859375q 1.46484375 -1.953125 4.19921875 -3.41796875v 9.5703125h -5.95703125Z m 5.859375 6.54296875v 2.5390625h 2.5390625v -2.5390625h 8.7890625v -5.56640625h -2.34375v 3.515625h -15.625v -3.515625h -2.34375v 5.56640625h 8.984375Z \" />\u003c/symbol>\u003csymbol id=\"p1-gA4193B3356D6DDE878C666FD433F7074\" overflow=\"visible\">\u003cpath d=\"M 0 0m 11.1328125 7.421875v 2.24609375h 2.24609375v -2.24609375h 9.5703125v -1.953125h -7.91015625q 1.66015625 -1.5625 3.515625 -2.63671875q 2.44140625 -1.26953125 5.17578125 -2.1484375q -0.78125 -0.78125 -0.9765625 -1.07421875q -0.390625 -0.5859375 -0.48828125 -1.171875q -2.83203125 0.9765625 -4.98046875 2.5390625q -2.05078125 1.171875 -3.90625 3.41796875v -6.640625h -2.24609375v 6.4453125q -1.46484375 -1.46484375 -2.63671875 -2.1484375q -1.26953125 -0.9765625 -3.22265625 -2.05078125q -1.171875 -0.68359375 -2.83203125 -1.3671875q -0.390625 0.87890625 -1.171875 1.85546875q 2.83203125 1.07421875 4.8828125 2.34375q 1.66015625 0.9765625 3.3203125 2.63671875h -7.8125v 1.953125h 9.47265625Z m 0.9765625 6.15234375q 2.05078125 1.07421875 3.7109375 2.83203125h -7.421875q 1.953125 -1.7578125 1.953125 -1.7578125q 0.1953125 -0.09765625 1.7578125 -1.07421875Z m -0.9765625 5.95703125l -1.26953125 -1.46484375h 7.51953125l 0.390625 0.29296875l 1.5625 -1.171875q -1.07421875 -1.26953125 -2.63671875 -2.83203125q -0.29296875 -0.29296875 -2.44140625 -1.85546875q 1.953125 -0.87890625 4.296875 -1.26953125q 2.5390625 -0.5859375 4.98046875 -0.5859375q -0.390625 -0.78125 -0.9765625 -2.1484375q -4.00390625 0.48828125 -5.6640625 1.07421875q -2.34375 0.5859375 -4.6875 1.7578125q -5.2734375 -2.24609375 -9.66796875 -3.02734375q -0.48828125 1.171875 -1.07421875 1.953125q 4.6875 0.5859375 8.7890625 2.24609375q -1.5625 1.07421875 -3.515625 2.9296875q -1.85546875 -1.46484375 -3.515625 -2.34375q -0.9765625 1.26953125 -1.46484375 1.66015625q 4.19921875 2.1484375 7.12890625 5.6640625l 2.24609375 -0.87890625Z \" />\u003c/symbol>\u003csymbol id=\"p1-g44C0ADE806B4D882A0282C7CD0A87AAB\" overflow=\"visible\">\u003cpath d=\"M 0 0m 15.13671875 14.74609375v 5.37109375h 2.34375v -5.37109375h 4.98046875v -2.05078125h -4.98046875v -4.78515625h 6.15234375v -2.1484375h -6.15234375v -7.91015625h -2.34375v 7.91015625h -7.12890625v 2.1484375h 7.12890625v 4.78515625h -3.90625q -1.26953125 -2.63671875 -1.66015625 -3.41796875q -0.68359375 0.68359375 -0.87890625 0.78125q 0 0 -0.244140625 0.1953125q -0.244140625 0.1953125 -0.732421875 0.29296875q 0.87890625 1.66015625 1.5625 3.3203125q 0.68359375 1.7578125 1.3671875 4.78515625l 2.34375 -0.5859375q -0.87890625 -2.83203125 -1.07421875 -3.3203125h 3.22265625Z m -8.7890625 -0.1953125v -16.69921875h -2.24609375v 12.79296875q -0.68359375 -1.46484375 -2.34375 -3.80859375q 0 0 -0.390625 1.171875q -0.09765625 0.1953125 -0.78125 1.26953125q 2.05078125 2.734375 3.02734375 4.6875q 1.3671875 2.734375 2.734375 6.54296875l 2.1484375 -0.9765625q -1.171875 -2.83203125 -2.1484375 -4.98046875Z \" />\u003c/symbol>\u003csymbol id=\"p1-g4A1386550F90409EDD32E19B436F5889\" overflow=\"visible\">\u003cpath d=\"M 0 0m 4.32 1.83v 5.205c 0 0.9 0.015 1.815 0.045 2.01c 0 0.075 -0.03 0.075 -0.09 0.075c -0.825 -0.51 -1.62 -0.885 -2.94 -1.5c 0.03 -0.165 0.09 -0.315 0.225 -0.405c 0.69 0.285 1.02 0.375 1.305 0.375c 0.255 0 0.3 -0.36 0.3 -0.87v -4.89c 0 -1.245 -0.405 -1.32 -1.455 -1.365c -0.09 -0.09 -0.09 -0.405 0 -0.495c 0.735 0.015 1.275 0.03 2.085 0.03c 0.72 0 1.08 -0.015 1.83 -0.03c 0.09 0.09 0.09 0.405 0 0.495c -1.05 0.045 -1.305 0.12 -1.305 1.365Z \" />\u003c/symbol>\u003csymbol id=\"p1-gA40A5544B59AA1DBD9A6FC5ACDE1279E\" overflow=\"visible\">\u003cpath d=\"M 0 0m 4.395 9.69h -0.615l -3.555 -10.575h 0.615Z \" />\u003c/symbol>\u003c/defs>\u003c/svg>","transition":null},{"svg":"\u003csvg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 841.88976378 473.562992126\" width=\"841.88976378pt\" height=\"473.562992126pt\">\u003cpath fill=\"#ffffff\" fill-rule=\"nonzero\" d=\"M 0 0v 473.562992126h 841.88976378v -473.562992126Z \" />\u003cg transform=\"translate(50 50)\" />\u003cg transform=\"matrix(1 0 0 -1 50 87.5)\">\u003cuse xlink:href=\"#p2-g4CD9EB52450AE407D53A0082DEC495EC\" x=\"0\" y=\"0\" fill=\"#000000\" fill-rule=\"nonzero\" />\u003cuse xlink:href=\"#p2-gE62141A8F07EB9561738D09EFA9CA298\" x=\"25\" y=\"0\" fill=\"#000000\" fill-rule=\"nonzero\" />\u003cuse xlink:href=\"#p2-gA4193B3356D6DDE878C666FD433F7074\" x=\"50\" y=\"0\" fill=\"#000000\" fill-rule=\"nonzero\" />\u003cuse xlink:href=\"#p2-g44C0ADE806B4D882A0282C7CD0A87AAB\" x=\"75\" y=\"0\" fill=\"#000000\" fill-rule=\"nonzero\" />\u003c/g>\u003cg transform=\"matrix(1 0 0 -1 50 117.5)\">\u003cuse xlink:href=\"#p2-g4CD9EB52450AE407D53A0082DEC495EC\" x=\"0\" y=\"0\" fill=\"#000000\" fill-rule=\"nonzero\" />\u003cuse xlink:href=\"#p2-gE62141A8F07EB9561738D09EFA9CA298\" x=\"25\" y=\"0\" fill=\"#000000\" fill-rule=\"nonzero\" />\u003cuse xlink:href=\"#p2-g2AF3CFA3B9B7E2E1EFD3812DCB09C753\" x=\"50\" y=\"0\" fill=\"#000000\" fill-rule=\"nonzero\" />\u003cuse xlink:href=\"#p2-gB409392E8D028B51747A872B36B06E68\" x=\"75\" y=\"0\" fill=\"#000000\" fill-rule=\"nonzero\" />\u003c/g>\u003cg transform=\"matrix(1 0 0 -1 765.59476378 445.932992126)\">\u003cuse xlink:href=\"#p2-g4A1386550F90409EDD32E19B436F5889\" x=\"0\" y=\"0\" fill=\"#aaaaaa\" fill-rule=\"nonzero\" />\u003cuse xlink:href=\"#p2-gA40A5544B59AA1DBD9A6FC5ACDE1279E\" x=\"10.725\" y=\"0\" fill=\"#aaaaaa\" fill-rule=\"nonzero\" />\u003c/g>\u003cg transform=\"matrix(1 0 0 -1 784.91476378 445.932992126)\">\u003cuse xlink:href=\"#p2-g4A1386550F90409EDD32E19B436F5889\" x=\"0\" y=\"0\" fill=\"#aaaaaa\" fill-rule=\"nonzero\" />\u003c/g>\u003cdefs>\u003csymbol id=\"p2-g4CD9EB52450AE407D53A0082DEC495EC\" overflow=\"visible\">\u003cpath d=\"M 0 0m 15.0390625 1.07421875l 1.3671875 -1.46484375q -0.87890625 -0.78125 -1.46484375 -1.46484375q -1.46484375 1.46484375 -3.02734375 3.7109375l 1.66015625 1.171875q 0.5859375 -0.5859375 0.927734375 -1.07421875q 0.341796875 -0.48828125 0.537109375 -0.87890625Z m -7.8125 -3.125q -0.48828125 0.48828125 -1.66015625 1.3671875q 1.46484375 1.3671875 1.953125 1.953125q 0.78125 0.78125 1.46484375 1.7578125l 1.85546875 -1.07421875q -1.85546875 -2.5390625 -3.61328125 -4.00390625Z m -0.9765625 7.8125l -1.66015625 -4.58984375l -1.171875 -3.02734375l -2.05078125 0.78125q 2.34375 6.0546875 2.9296875 7.8125q 0.87890625 -0.5859375 1.953125 -0.9765625Z m -4.8828125 6.0546875l 0.87890625 1.85546875q 0.87890625 -0.29296875 1.806640625 -0.78125q 0.927734375 -0.48828125 1.416015625 -0.78125l -0.9765625 -1.953125q -0.68359375 0.48828125 -3.125 1.66015625Z m 14.94140625 -7.8125v 13.76953125h 2.05078125v -13.76953125h -2.05078125Z m -3.7109375 1.46484375v 2.83203125h -2.83203125v -2.83203125h 2.83203125Z m 0 4.58984375v 2.63671875h -2.83203125v -2.63671875h 2.83203125Z m 0 4.39453125v 2.734375h -2.83203125v -2.734375h 2.83203125Z m -4.8828125 -10.83984375v 15.625h 6.93359375v -15.625h -6.93359375Z m -5.078125 13.96484375l 1.171875 1.66015625q 1.7578125 -1.07421875 2.83203125 -1.953125l -1.07421875 -1.66015625q -0.1953125 0.1953125 -1.26953125 0.87890625q -1.07421875 0.68359375 -1.66015625 1.07421875Z m 17.7734375 -16.89453125v 19.3359375h 2.24609375v -19.82421875q 0 -0.87890625 -0.5859375 -1.26953125q -0.87890625 -0.78125 -3.22265625 -1.171875q -0.29296875 1.07421875 -0.87890625 2.44140625h 1.85546875q 0.29296875 0 0.390625 0.09765625q 0.1953125 0.1953125 0.1953125 0.390625Z \" />\u003c/symbol>\u003csymbol id=\"p2-gE62141A8F07EB9561738D09EFA9CA298\" overflow=\"visible\">\u003cpath d=\"M 0 0m 5.37109375 11.03515625v 2.05078125h 14.0625v -2.05078125h -5.95703125v -3.80859375h 6.0546875v -1.953125h -6.0546875v -4.58984375q 0.48828125 -0.09765625 1.025390625 -0.1953125q 0.537109375 -0.09765625 0.87890625 -0.146484375q 0.341796875 -0.048828125 0.634765625 -0.048828125l 4.58984375 -0.09765625q 1.5625 0 3.02734375 0.09765625q -0.68359375 -1.07421875 -1.07421875 -2.1484375q -5.37109375 0 -7.91015625 0.1953125q -2.734375 0.48828125 -4.39453125 1.3671875q -2.24609375 1.07421875 -4.00390625 3.02734375q -1.171875 -2.34375 -1.66015625 -3.02734375q -0.68359375 -1.07421875 -1.7578125 -2.05078125q -1.26953125 1.26953125 -1.7578125 1.5625q 1.953125 1.953125 2.9296875 4.00390625q 1.07421875 2.24609375 1.953125 5.859375l 2.24609375 -0.390625q -0.09765625 -0.78125 -1.07421875 -3.80859375q 1.46484375 -1.953125 4.19921875 -3.41796875v 9.5703125h -5.95703125Z m 5.859375 6.54296875v 2.5390625h 2.5390625v -2.5390625h 8.7890625v -5.56640625h -2.34375v 3.515625h -15.625v -3.515625h -2.34375v 5.56640625h 8.984375Z \" />\u003c/symbol>\u003csymbol id=\"p2-gA4193B3356D6DDE878C666FD433F7074\" overflow=\"visible\">\u003cpath d=\"M 0 0m 11.1328125 7.421875v 2.24609375h 2.24609375v -2.24609375h 9.5703125v -1.953125h -7.91015625q 1.66015625 -1.5625 3.515625 -2.63671875q 2.44140625 -1.26953125 5.17578125 -2.1484375q -0.78125 -0.78125 -0.9765625 -1.07421875q -0.390625 -0.5859375 -0.48828125 -1.171875q -2.83203125 0.9765625 -4.98046875 2.5390625q -2.05078125 1.171875 -3.90625 3.41796875v -6.640625h -2.24609375v 6.4453125q -1.46484375 -1.46484375 -2.63671875 -2.1484375q -1.26953125 -0.9765625 -3.22265625 -2.05078125q -1.171875 -0.68359375 -2.83203125 -1.3671875q -0.390625 0.87890625 -1.171875 1.85546875q 2.83203125 1.07421875 4.8828125 2.34375q 1.66015625 0.9765625 3.3203125 2.63671875h -7.8125v 1.953125h 9.47265625Z m 0.9765625 6.15234375q 2.05078125 1.07421875 3.7109375 2.83203125h -7.421875q 1.953125 -1.7578125 1.953125 -1.7578125q 0.1953125 -0.09765625 1.7578125 -1.07421875Z m -0.9765625 5.95703125l -1.26953125 -1.46484375h 7.51953125l 0.390625 0.29296875l 1.5625 -1.171875q -1.07421875 -1.26953125 -2.63671875 -2.83203125q -0.29296875 -0.29296875 -2.44140625 -1.85546875q 1.953125 -0.87890625 4.296875 -1.26953125q 2.5390625 -0.5859375 4.98046875 -0.5859375q -0.390625 -0.78125 -0.9765625 -2.1484375q -4.00390625 0.48828125 -5.6640625 1.07421875q -2.34375 0.5859375 -4.6875 1.7578125q -5.2734375 -2.24609375 -9.66796875 -3.02734375q -0.48828125 1.171875 -1.07421875 1.953125q 4.6875 0.5859375 8.7890625 2.24609375q -1.5625 1.07421875 -3.515625 2.9296875q -1.85546875 -1.46484375 -3.515625 -2.34375q -0.9765625 1.26953125 -1.46484375 1.66015625q 4.19921875 2.1484375 7.12890625 5.6640625l 2.24609375 -0.87890625Z \" />\u003c/symbol>\u003csymbol id=\"p2-g44C0ADE806B4D882A0282C7CD0A87AAB\" overflow=\"visible\">\u003cpath d=\"M 0 0m 15.13671875 14.74609375v 5.37109375h 2.34375v -5.37109375h 4.98046875v -2.05078125h -4.98046875v -4.78515625h 6.15234375v -2.1484375h -6.15234375v -7.91015625h -2.34375v 7.91015625h -7.12890625v 2.1484375h 7.12890625v 4.78515625h -3.90625q -1.26953125 -2.63671875 -1.66015625 -3.41796875q -0.68359375 0.68359375 -0.87890625 0.78125q 0 0 -0.244140625 0.1953125q -0.244140625 0.1953125 -0.732421875 0.29296875q 0.87890625 1.66015625 1.5625 3.3203125q 0.68359375 1.7578125 1.3671875 4.78515625l 2.34375 -0.5859375q -0.87890625 -2.83203125 -1.07421875 -3.3203125h 3.22265625Z m -8.7890625 -0.1953125v -16.69921875h -2.24609375v 12.79296875q -0.68359375 -1.46484375 -2.34375 -3.80859375q 0 0 -0.390625 1.171875q -0.09765625 0.1953125 -0.78125 1.26953125q 2.05078125 2.734375 3.02734375 4.6875q 1.3671875 2.734375 2.734375 6.54296875l 2.1484375 -0.9765625q -1.171875 -2.83203125 -2.1484375 -4.98046875Z \" />\u003c/symbol>\u003csymbol id=\"p2-g2AF3CFA3B9B7E2E1EFD3812DCB09C753\" overflow=\"visible\">\u003cpath d=\"M 0 0m 10.546875 0.87890625l -1.953125 -0.29296875q -0.5859375 1.953125 -0.87890625 4.78515625l 1.953125 0.1953125q 0.1953125 -1.7578125 0.48828125 -3.02734375q 0.09765625 -0.390625 0.244140625 -0.927734375q 0.146484375 -0.537109375 0.146484375 -0.732421875Z m -6.93359375 1.26953125l -0.68359375 -2.9296875l -1.953125 0.5859375q 0.68359375 2.1484375 0.78125 3.02734375q 0.09765625 0.1953125 0.390625 2.83203125l 2.05078125 -0.48828125q -0.29296875 -1.5625 -0.5859375 -3.02734375Z m 16.6015625 -1.26953125v 4.1015625h -6.73828125v -4.1015625h 6.73828125Z m -8.88671875 -3.22265625v 9.27734375h 11.1328125v -9.1796875h -2.24609375v 1.26953125h -6.73828125v -1.3671875h -2.1484375Z m 4.39453125 18.65234375v 3.7109375h 2.34375v -3.7109375h 5.46875v -1.953125h -5.46875v -3.41796875h 4.58984375v -1.953125h -11.42578125v 1.953125h 4.4921875v 3.41796875h -5.46875v 1.953125h 5.46875Z m -7.71484375 -2.5390625l -2.83203125 -4.78515625l 2.734375 0.29296875l -0.5859375 1.3671875l 1.85546875 0.78125q 0.87890625 -2.05078125 1.5625 -4.00390625l -1.953125 -0.68359375l -0.1953125 0.87890625l -1.66015625 -0.1953125v -9.86328125h -2.05078125v 9.66796875q -0.5859375 0 -1.611328125 -0.146484375q -1.025390625 -0.146484375 -2.001953125 -0.244140625l -0.1953125 2.1484375h 1.953125l 1.5625 2.83203125q -2.5390625 1.7578125 -3.90625 2.63671875l 0.9765625 1.85546875l 1.07421875 -0.5859375q 0.9765625 2.1484375 1.953125 4.58984375l 2.1484375 -1.07421875l -2.5390625 -4.4921875l 1.3671875 -0.9765625l 2.05078125 3.80859375l 1.85546875 -1.07421875l -1.5625 -2.734375Z \" />\u003c/symbol>\u003csymbol id=\"p2-gB409392E8D028B51747A872B36B06E68\" overflow=\"visible\">\u003cpath d=\"M 0 0m 11.03515625 11.1328125v 2.24609375h -4.6875v -2.24609375h 4.6875Z m 7.421875 0v 2.24609375h -5.17578125v -2.24609375h 5.17578125Z m -7.421875 4.00390625v 2.24609375h -4.6875v -2.24609375h 4.6875Z m 7.421875 0v 2.24609375h -5.17578125v -2.24609375h 5.17578125Z m -14.453125 -5.76171875v 9.9609375h 16.796875v -9.9609375h -7.51953125v -1.85546875h 10.05859375v -2.05078125h -8.49609375q 2.05078125 -1.953125 3.61328125 -2.734375q 2.05078125 -1.171875 5.2734375 -2.1484375q -0.68359375 -0.78125 -0.87890625 -1.171875q -0.390625 -0.5859375 -0.48828125 -1.07421875q -2.1484375 0.68359375 -3.7109375 1.66015625q -1.46484375 0.78125 -2.734375 1.7578125q -0.9765625 0.78125 -2.63671875 2.44140625v -6.4453125h -2.24609375v 6.15234375q -0.78125 -0.78125 -2.1484375 -1.7578125q -0.5859375 -0.5859375 -1.5625 -1.171875q -0.1953125 -0.09765625 -2.5390625 -1.46484375q -0.09765625 -0.1953125 -2.63671875 -1.171875q -0.390625 1.171875 -1.171875 2.05078125q 2.83203125 1.07421875 4.78515625 2.24609375q 1.46484375 0.78125 4.00390625 2.83203125h -8.10546875v 2.05078125h 9.375v 1.85546875h -7.03125Z \" />\u003c/symbol>\u003csymbol id=\"p2-g4A1386550F90409EDD32E19B436F5889\" overflow=\"visible\">\u003cpath d=\"M 0 0m 4.32 1.83v 5.205c 0 0.9 0.015 1.815 0.045 2.01c 0 0.075 -0.03 0.075 -0.09 0.075c -0.825 -0.51 -1.62 -0.885 -2.94 -1.5c 0.03 -0.165 0.09 -0.315 0.225 -0.405c 0.69 0.285 1.02 0.375 1.305 0.375c 0.255 0 0.3 -0.36 0.3 -0.87v -4.89c 0 -1.245 -0.405 -1.32 -1.455 -1.365c -0.09 -0.09 -0.09 -0.405 0 -0.495c 0.735 0.015 1.275 0.03 2.085 0.03c 0.72 0 1.08 -0.015 1.83 -0.03c 0.09 0.09 0.09 0.405 0 0.495c -1.05 0.045 -1.305 0.12 -1.305 1.365Z \" />\u003c/symbol>\u003csymbol id=\"p2-gA40A5544B59AA1DBD9A6FC5ACDE1279E\" overflow=\"visible\">\u003cpath d=\"M 0 0m 4.395 9.69h -0.615l -3.555 -10.575h 0.615Z \" />\u003c/symbol>\u003c/defs>\u003c/svg>","transition":{"kind":"transition","effect":"fade","direction":"left","duration":800}}],"starts":[1]}</script>
+<script>(() => {
+  "use strict";
+
+  const { pages, starts } = JSON.parse(document.getElementById("deck").textContent);
+  const stage = document.getElementById("stage");
+  const slides = document.getElementById("slides");
+  // Isolate the second view's SVG IDs so its glyphs, gradients and clip paths
+  // resolve against the same page inside the lens.
+  const lens = document.getElementById("lens-view").attachShadow({ mode: "open" });
+  const laser = document.getElementById("laser");
+  const laserButton = document.getElementById("toggle-laser");
+  const spotlight = document.getElementById("spotlight");
+  const zoom = document.getElementById("zoom");
+  const controls = document.getElementById("controls");
+  const position = document.getElementById("position");
+  const prev = document.getElementById("prev");
+  const next = document.getElementById("next");
+  const fullscreen = document.getElementById("fullscreen");
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  let index = -1;
+  let active;
+  let playback;
+  let idleTimer;
+  let pointer = null;
+
+  function mount(page) {
+    const frame = document.createElement("div");
+    frame.className = "frame";
+    const svg = new DOMParser().parseFromString(page.svg, "image/svg+xml").documentElement;
+    frame.append(document.importNode(svg, true));
+    slides.append(frame);
+    const box = frame.firstElementChild.viewBox.baseVal;
+    stage.style.setProperty("--aspect", box.width / box.height);
+    return frame;
+  }
+
+  // Committing a navigation is synchronous. A second key press can immediately
+  // advance from its destination, even halfway through a long transition.
+  function settle() {
+    if (!playback) return;
+    playback.outgoing?.remove();
+    for (const animation of playback.animations) animation.cancel();
+    for (const animation of playback.lensAnimations) animation.cancel();
+    lens.querySelector('.frame[aria-hidden="true"]')?.remove();
+    playback = null;
+  }
+
+  // Look up the same element in the cloned page by its path from #slides.
+  function lensCopy(node) {
+    if (node === slides) return lens;
+    const parent = node.parentElement;
+    return lensCopy(parent).children[Array.prototype.indexOf.call(parent.children, node)];
+  }
+
+  function refreshLens() {
+    if (playback) {
+      for (const animation of playback.lensAnimations) animation.cancel();
+      playback.lensAnimations.length = 0;
+    }
+    lens.replaceChildren();
+    if (stage.dataset.tool !== "zoom") return;
+    for (const frame of slides.children) {
+      const copy = frame.cloneNode(true);
+      copy.setAttribute("part", "frame");
+      copy.firstElementChild.setAttribute("part", "page");
+      lens.append(copy);
+    }
+    // Use the same timeline even when Z is pressed halfway through a transition.
+    for (const source of playback?.animations ?? []) {
+      const effect = source.effect;
+      const mirror = lensCopy(effect.target).animate(effect.getKeyframes(), effect.getTiming());
+      if (source.startTime !== null) mirror.startTime = source.startTime;
+      playback.lensAnimations.push(mirror);
+    }
+  }
+
+  function tween(node, from, to, duration) {
+    if (!duration || reducedMotion.matches) return;
+    playback.animations.push(node.animate([from, to], {
+      duration, easing: "cubic-bezier(.4, 0, .2, 1)", fill: "both",
+    }));
+  }
+
+  function push(oldFrame, newFrame, transition, forward) {
+    const directions = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+    const [x, y] = directions[transition.direction];
+    const offset = sign => `translate(${100 * x * sign}%, ${100 * y * sign}%)`;
+    const sign = forward ? 1 : -1;
+    tween(oldFrame, { transform: offset(0) }, { transform: offset(sign) }, transition.duration);
+    tween(newFrame, { transform: offset(-sign) }, { transform: offset(0) }, transition.duration);
+  }
+
+  function keyedElements(frame, kind) {
+    const groups = new Map();
+    const selector = `[data-${kind}]`;
+    for (const node of frame.querySelectorAll(selector)) {
+      // An explicitly grouped object moves its descendants as one unit.
+      if (node.parentElement.closest(selector)) continue;
+      const key = JSON.stringify([node.dataset[kind], node.dataset.objectLayer]);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(node);
+    }
+    return groups;
+  }
+
+  function geometry(node) {
+    return {
+      bounds: node.getBBox(), screen: DOMMatrix.fromMatrix(node.getScreenCTM()),
+      parentInverse: DOMMatrix.fromMatrix(node.parentElement.getScreenCTM()).inverse(),
+    };
+  }
+
+  // Map this element's local bounding box into the other element's box, then
+  // convert that position from screen space back into this SVG parent's units.
+  function transformTo(own, other) {
+    const a = own.bounds;
+    const b = other.bounds;
+    const matrix = own.parentInverse.multiply(other.screen)
+      .translate(b.x, b.y)
+      .scale(a.width && b.width ? b.width / a.width : 1,
+             a.height && b.height ? b.height / a.height : 1)
+      .translate(-a.x, -a.y);
+    return { transform: matrix.toString() };
+  }
+
+  function morph(oldFrame, newFrame, transition, wholeObject = false) {
+    const kind = transition.effect === "morph-words" ? "word" : "object";
+    const before = keyedElements(oldFrame, kind);
+    const after = keyedElements(newFrame, kind);
+    // Measure all pairs before animations change their coordinate systems.
+    const pairs = [];
+    if (wholeObject && kind === "object" && before.size === 0 && after.size === 0) {
+      pairs.push({ from: oldFrame, to: newFrame, a: geometry(oldFrame), b: geometry(newFrame) });
+    }
+    for (const [key, oldNodes] of before) {
+      const newNodes = after.get(key) || [];
+      for (let i = 0; i < Math.min(oldNodes.length, newNodes.length); i++) {
+        const from = oldNodes[i], to = newNodes[i];
+        pairs.push({ from, to, a: geometry(from), b: geometry(to) });
+      }
+    }
+    for (const { from, to, a, b } of pairs) {
+      tween(from, transformTo(a, a), transformTo(a, b), transition.duration);
+      tween(to, transformTo(b, a), transformTo(b, b), transition.duration);
+    }
+  }
+
+  // Keep the outgoing artwork only for regions changing at this overlay
+  // boundary. The destination already contains the rest of the slide.
+  function animateVariants(outgoing, incoming, forward) {
+    const partners = new Map();
+    function visit(frame, leaving) {
+      const neighbor = leaving === forward ? "after" : "before";
+      for (const node of frame.querySelectorAll("[data-variant]")) {
+        const mark = JSON.parse(node.dataset.variant);
+        const other = mark[neighbor];
+        if (mark.branch === other || !mark.duration) continue;
+        if (leaving) node.style.visibility = "visible";
+        tween(node, { opacity: leaving ? 1 : 0 }, { opacity: leaving ? 0 : 1 }, mark.duration);
+        if (mark.effect === "fade" || other === null) continue;
+        const branches = leaving ? [mark.branch, other] : [other, mark.branch];
+        const key = JSON.stringify([mark.key, mark.effect, mark.duration, mark.layer, ...branches]);
+        if (leaving) {
+          if (!partners.has(key)) partners.set(key, []);
+          partners.get(key).push(node);
+        } else {
+          const from = partners.get(key)?.shift();
+          if (from) morph(from, node, mark, true);
+        }
+      }
+    }
+    if (!outgoing.querySelector("[data-variant]") && !incoming.querySelector("[data-variant]")) return;
+    outgoing.style.background = "transparent";
+    outgoing.style.zIndex = "1";
+    outgoing.style.pointerEvents = "none";
+    outgoing.firstElementChild.style.visibility = "hidden";
+    visit(outgoing, true);
+    visit(incoming, false);
+  }
+
+  function updatePosition() {
+    const following = starts.findIndex(start => start > index + 1);
+    const slide = following < 0 ? starts.length : following;
+    const first = starts[slide - 1];
+    const count = (starts[slide] ?? pages.length + 1) - first;
+    const step = index + 2 - first;
+    position.textContent = `${slide} / ${starts.length}`;
+    if (count > 1) {
+      const detail = document.createElement("small");
+      detail.textContent = `段階 ${step}/${count}`;
+      position.append(detail);
+    }
+    stage.setAttribute("aria-label", `スライド ${position.textContent}`);
+    prev.disabled = index === 0;
+    next.disabled = index === pages.length - 1;
+  }
+
+  function go(target, animate = true) {
+    if (target === index || target < 0 || target >= pages.length) return;
+    settle();
+    const previous = index;
+    const oldFrame = active;
+    index = target;
+    active = mount(pages[index]);
+    oldFrame?.setAttribute("aria-hidden", "true");
+    const job = playback = { outgoing: oldFrame, animations: [], lensAnimations: [] };
+    const adjacent = animate && oldFrame && Math.abs(index - previous) === 1;
+    if (adjacent && !reducedMotion.matches) {
+      const forward = index > previous;
+      // A boundary is owned by the slide on its later side in both directions.
+      const trans = pages[Math.max(previous, index)].transition;
+      if (trans?.effect === "push") push(oldFrame, active, trans, forward);
+      else if (trans) {
+        if (trans.effect !== "fade") morph(oldFrame, active, trans);
+        tween(active, { opacity: 0 }, { opacity: 1 }, trans.duration);
+      } else if (!starts.includes(Math.max(previous, index) + 1)) {
+        animateVariants(oldFrame, active, forward);
+      }
+    }
+    if (previous === -1 || (adjacent && index > previous)) {
+      for (const node of active.querySelectorAll("[data-fade]")) {
+        tween(node, { opacity: 0 }, { opacity: 1 }, Number(node.dataset.fade));
+      }
+    }
+    updatePosition();
+    if (job.animations.length === 0) {
+      settle();
+    } else {
+      Promise.all(job.animations.map(a => a.finished)).then(() => {
+        if (playback === job) settle();
+      }, () => {}); // Navigation cancels animations belonging to the previous job.
+    }
+    refreshLens();
+  }
+
+  function showControls(show) {
+    controls.classList.toggle("visible", show);
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      controls.classList.remove("visible");
+    }, 1800);
+  }
+
+  function setTool(tool) {
+    stage.dataset.tool = tool;
+    refreshLens();
+    spotlight.setAttribute("aria-pressed", String(tool === "spotlight"));
+    zoom.setAttribute("aria-pressed", String(tool === "zoom"));
+  }
+
+  function toggleTool(tool) {
+    setTool(stage.dataset.tool === tool ? "pointer" : tool);
+  }
+
+  function toggleLaser() {
+    laser.hidden = !laser.hidden;
+    laserButton.setAttribute("aria-pressed", String(!laser.hidden));
+  }
+
+  function updatePointer() {
+    if (!pointer) return;
+    // Measure the unscaled slide viewport so the zoom never feeds back into
+    // the pointer coordinates. Percentages also preserve focus between slides.
+    const rect = stage.getBoundingClientRect();
+    const x = (pointer.x - rect.left) / rect.width;
+    const y = (pointer.y - rect.top) / rect.height;
+    const inside = x >= 0 && x <= 1 && y >= 0 && y <= 1;
+    stage.classList.toggle("pointing", inside);
+    if (inside) {
+      stage.style.setProperty("--focus-x", `${x * 100}%`);
+      stage.style.setProperty("--focus-y", `${y * 100}%`);
+    }
+  }
+
+  function clearPointer() {
+    pointer = null;
+    stage.classList.remove("pointing");
+  }
+
+  function trackPointer(e) {
+    if (e.pointerType === "touch") {
+      clearPointer();
+      return;
+    }
+    pointer = { x: e.clientX, y: e.clientY };
+    updatePointer();
+  }
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      showControls(true);
+    }
+  }
+  fullscreen.disabled = !document.fullscreenEnabled;
+  fullscreen.addEventListener("click", toggleFullscreen);
+  document.addEventListener("fullscreenchange", () => {
+    fullscreen.setAttribute("aria-pressed", String(!!document.fullscreenElement));
+    updatePointer();
+  });
+  laserButton.addEventListener("click", toggleLaser);
+  spotlight.addEventListener("click", () => toggleTool("spotlight"));
+  zoom.addEventListener("click", () => toggleTool("zoom"));
+  stage.addEventListener("pointerenter", trackPointer);
+  stage.addEventListener("pointermove", trackPointer);
+  stage.addEventListener("pointerleave", clearPointer);
+  stage.addEventListener("pointercancel", clearPointer);
+  window.addEventListener("blur", clearPointer);
+  window.addEventListener("resize", updatePointer);
+  new ResizeObserver(updatePointer).observe(stage);
+  prev.addEventListener("click", () => go(index - 1));
+  next.addEventListener("click", () => go(index + 1));
+  document.addEventListener("pointermove", e => showControls(e.clientY > innerHeight - 72));
+  document.addEventListener("click", e => {
+    if (e.target.closest("nav, a")) return;
+    if (e.clientY > innerHeight - 72) showControls(true);
+    else go(index + 1);
+  });
+  document.addEventListener("keydown", e => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if ((e.key === " " || e.key === "Enter") && e.target.closest?.("button")) return;
+    switch (e.key) {
+      case "ArrowRight": case "ArrowDown": case "PageDown": case " ": case "Enter":
+        go(index + 1); break;
+      case "ArrowLeft": case "ArrowUp": case "PageUp": case "Backspace":
+        go(index - 1); break;
+      case "Home": go(0, false); break;
+      case "End": go(pages.length - 1, false); break;
+      case "f": case "F": if (document.fullscreenEnabled) toggleFullscreen(); break;
+      case "p": case "P": if (!e.repeat) toggleLaser(); break;
+      case "s": case "S": if (!e.repeat) toggleTool("spotlight"); break;
+      case "z": case "Z": if (!e.repeat) toggleTool("zoom"); break;
+      case "Escape":
+        if (stage.dataset.tool === "pointer") return;
+        setTool("pointer"); break;
+      default: return;
+    }
+    e.preventDefault();
+  });
+  go(0, false);
+})();
+</script>
+</body>
+</html>
