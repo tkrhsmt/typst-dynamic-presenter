@@ -194,6 +194,20 @@
   if key != none { (kind: "object", key: key) }
 }
 
+// First lay out a neutral metadata element. Once Typst knows its location,
+// paint a zero-size delimiter in the same flow. An inline box between blocks
+// would create a paragraph; a placed marker inside prose would break one.
+#let _variant-edge(data) = {
+  show metadata: it => context {
+    let site = it.location()
+    if query(site).len() > 0 {
+      let marker = _tag(it.value, box(width: 0pt, height: 0pt))
+      if query(selector(site).within(par)).len() > 0 { marker } else { place(marker) }
+    }
+  }
+  metadata(data)
+}
+
 #let _variant-body(body, mark) = {
   if type(body) == array {
     import "@preview/cetz:0.5.3" as cetz
@@ -205,7 +219,11 @@
       (ctx: result.ctx, drawables: _bracket(cetz, mark, result.drawables))
     },)
   }
-  _tag(mark, _frame(body, "fade"))
+  // Group the painted SVG items after layout, leaving the selected content in
+  // its original paragraph or block with the full width of its own container.
+  _variant-edge((kind: "begin", mark: mark))
+  body
+  _variant-edge((kind: "end"))
 }
 
 #let _render-variant(render, effect, ms, key, self: none, ..args) = {

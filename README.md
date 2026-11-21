@@ -7,7 +7,7 @@ Touying で書いたスライドを、プロジェクタ用の HTML に変換し
 原稿を変換する PC に Python 3.9 以上、Typst CLI 0.15 以上、pipx を用意します。配布された wheel ファイルがあるディレクトリで、一度だけインストールします。
 
 ```sh
-pipx install ./typst_dynamic_presenter-0.3.0-py3-none-any.whl
+pipx install ./typst_dynamic_presenter-0.3.1-py3-none-any.whl
 ```
 
 ソースからインストールする場合は、リポジトリのルートで `pipx install .` を実行します。既存の Python 仮想環境では `python -m pip install .` でも使えます。インストール後、どのディレクトリからでも原稿のパスを指定できます。pipx でインストールしたコマンドが見つからない場合は `pipx ensurepath` を実行し、ターミナルを開き直してください。

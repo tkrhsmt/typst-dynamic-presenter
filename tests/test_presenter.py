@@ -106,6 +106,30 @@ class PresenterTest(unittest.TestCase):
                 outputs.append(pages)
             self.assertEqual(outputs[0], outputs[1], "printed pages must match unmodified Touying")
 
+    def test_equation_layout_matches_print_inside_alternatives(self):
+        source = ROOT / "tests" / "equations.typ"
+        output = self.tmp / "equations.html"
+        subprocess.run([*CLI, source, "--root", ROOT, "--build-only", "-o", output], check=True)
+        pages = deck_data(output.read_text(encoding="utf-8"))["pages"]
+        subprocess.run(["typst", "compile", "--root", ROOT, source, self.tmp / "equation-{p}.svg"], check=True)
+        self.assertEqual(len(pages), 6)
+        for i, page in enumerate(pages, 1):
+            with self.subTest(page=i):
+                projected = ET.fromstring(page["svg"].replace(f"p{i}-", ""))
+                variants = projected.findall(".//*[@data-variant]")
+                self.assertEqual(len(variants), 1 if i <= 4 else 2)
+                for variant in variants:
+                    self.assertEqual(set(variant.attrib), {"data-variant"})
+                    self.assertIsNotNone(variant.find(".//{*}use"), "the group must contain the math glyphs")
+                # Strip just the animation groups. The ink, all transforms,
+                # equation numbers, and surrounding text must match print.
+                for parent in projected.iter():
+                    for index, child in reversed(list(enumerate(parent))):
+                        if "data-variant" in child.attrib:
+                            parent[index:index + 1] = list(child)
+                printed = ET.parse(self.tmp / f"equation-{i}.svg").getroot()
+                self.assertEqual(ET.tostring(projected), ET.tostring(printed))
+
     def test_invalid_deck_preserves_existing_output(self):
         shutil.copy(ROOT / "presenter.typ", self.tmp)
         source = self.tmp / "duplicate.typ"

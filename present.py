@@ -22,7 +22,7 @@ ET.register_namespace("html", "http://www.w3.org/1999/xhtml")
 
 
 def group_drawing_ranges(parent):
-    """Turn CeTZ paint-order delimiters into SVG groups without moving paths."""
+    """Group marked Typst content and CeTZ drawings in their original paint order."""
     children = list(parent)
     stack = []
     output = []
@@ -42,14 +42,14 @@ def group_drawing_ranges(parent):
                 continue
             if data["kind"] == "end":
                 if not stack:
-                    raise ValueError("Unexpected end of a CeTZ drawing group")
+                    raise ValueError("Unexpected end of an animation group")
                 stack.pop()
                 continue
         if len(child):
             group_drawing_ranges(child)
         (stack[-1] if stack else output).append(child)
     if stack:
-        raise ValueError("Unclosed CeTZ drawing group")
+        raise ValueError("Unclosed animation group")
     if changed:
         parent[:] = output
 
