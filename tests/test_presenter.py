@@ -82,6 +82,30 @@ class PresenterTest(unittest.TestCase):
             self.assertTrue(all("tdp:" not in f.read_text(encoding="utf-8") for f in static))
             subprocess.run([*args, self.tmp / (name + ".pdf")], check=True)
 
+    def test_alternative_selectors_and_print_parity(self):
+        source = ROOT / "tests" / "alternatives.typ"
+        output = self.tmp / "selectors.html"
+        subprocess.run([*CLI, source, "--root", ROOT, "--build-only", "-o", output], check=True)
+        deck = deck_data(output.read_text(encoding="utf-8"))
+        self.assertEqual(deck["starts"], [1, 5, 9])
+
+        def branches(page):
+            return [json.loads(n.get("data-variant"))["branch"]
+                    for n in ET.fromstring(page["svg"]).iter() if "data-variant" in n.attrib]
+        self.assertEqual([branches(p) for p in deck["pages"][:8]], [[], [0, 0], [1, 0], [1], [], [0], [0], [1]])
+        self.assertEqual([len(branches(p)) for p in deck["pages"][8:]], [2, 3])
+        for handout, expected in (("false", len(deck["pages"])), ("true", len(deck["starts"]))):
+            args = ["typst", "compile", "--root", ROOT, "--input", "handout=" + handout]
+            outputs = []
+            for native in ("true", "false"):
+                prefix = f"choices-{handout}-{native}-"
+                subprocess.run([*args, "--input", "native=" + native, source,
+                                self.tmp / (prefix + "{p}.svg")], check=True)
+                pages = [p.read_bytes() for p in sorted(self.tmp.glob(prefix + "*.svg"))]
+                self.assertEqual(len(pages), expected)
+                outputs.append(pages)
+            self.assertEqual(outputs[0], outputs[1], "printed pages must match unmodified Touying")
+
     def test_invalid_deck_preserves_existing_output(self):
         shutil.copy(ROOT / "presenter.typ", self.tmp)
         source = self.tmp / "duplicate.typ"
@@ -126,7 +150,11 @@ class PresenterTest(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("CHROMIUM"), "set CHROMIUM to run the browser geometry checks")
     def test_browser_playback(self):
-        for name, html in (("demo", self.html), ("overlays", self.overlay_html)):
+        example = self.tmp / "alternatives.html"
+        subprocess.run([*CLI, ROOT / "examples" / "alternatives.typ", "--root", ROOT,
+                        "--build-only", "-o", example], check=True)
+        for name, html in (("demo", self.html), ("overlays", self.overlay_html),
+                           ("alternatives", example.read_text(encoding="utf-8"))):
             with self.subTest(deck=name):
                 self.check_playback(name, html)
 

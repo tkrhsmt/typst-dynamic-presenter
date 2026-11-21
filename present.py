@@ -93,6 +93,8 @@ def read_page(path, page_number):
             node.set("data-" + kind, key)
         elif kind == "fade":
             node.set("data-fade", str(mark["duration"]))
+        elif kind == "variant":
+            node.set("data-variant", json.dumps(mark, ensure_ascii=False, separators=(",", ":")))
     return {"svg": ET.tostring(svg, encoding="unicode"), "transition": transition}
 
 

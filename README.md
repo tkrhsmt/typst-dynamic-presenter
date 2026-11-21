@@ -7,7 +7,7 @@ Touying で書いたスライドを、プロジェクタ用の HTML に変換し
 原稿を変換する PC に Python 3.9 以上、Typst CLI 0.15 以上、pipx を用意します。配布された wheel ファイルがあるディレクトリで、一度だけインストールします。
 
 ```sh
-pipx install ./typst_dynamic_presenter-0.2.2-py3-none-any.whl
+pipx install ./typst_dynamic_presenter-0.3.0-py3-none-any.whl
 ```
 
 ソースからインストールする場合は、リポジトリのルートで `pipx install .` を実行します。既存の Python 仮想環境では `python -m pip install .` でも使えます。インストール後、どのディレクトリからでも原稿のパスを指定できます。pipx でインストールしたコマンドが見つからない場合は `pipx ensurepath` を実行し、ターミナルを開き直してください。
@@ -89,6 +89,37 @@ Touying とテーマを読み込んだ後、拡張する関数を同名でイン
 通常の `typst compile` は各段階を独立した PDF ページとして出力します。配布用にまとめる場合はテーマに `config-common(handout: true)` を渡します。Touying の既定では各スライドの最終段階が採用され、途中だけの `only` の注釈は配布版から外れます。
 
 原稿内で `config-common(handout: sys.inputs.at("handout", default: "false") == "true")` と設定すると、`typst compile --input handout=true talk.typ handout.pdf` で配布版に切り替えられます。
+
+### alternatives の候補を変形・フェードする
+
+Touying とテーマを読み込んだ後、使いたい関数を `presenter.typ` から同名でインポートします。次の例では、1回の送り操作で上段の文がクロスフェードし、下段の「地球」と「月」が場所を入れ替えます。
+
+```typst
+#import "presenter.typ" as fx
+#import fx: alternatives
+
+#slide[
+  #alternatives(animation: "fade", duration: 700)[観測を始める][結果を比較する]
+
+  #alternatives(start: 1, animation: "morph-words")[
+    #fx.words(("地球", "から", "月", "へ"))
+  ][
+    #fx.words(("月", "から", "地球", "へ"))
+  ]
+]
+```
+
+| 関数 | 効果が働くタイミング |
+| --- | --- |
+| `alternatives`、`alternatives-match`、`alternatives-fn`、`alternatives-cases` | 選択中の候補が替わるとき。最後の候補を表示し続ける間は再生しません。 |
+| `effect`、`animate`、`animate-hidden`、`animate-removed` | 指定した書式や表示状態、`swap` の内容が切り替わるとき。 |
+| `item-by-item`、`item-by-item-fn` | 項目が増減する段階で、リストの状態を切り替えるとき。 |
+
+これらの関数には `animation: "appear"`（既定）、`"fade"`、`"morph-objects"`、`"morph-words"` を指定できます。変形は既定で 650 ms、フェードは 450 ms です。`"morph-objects"` は両方の候補にある同名の `fx.object` や CeTZ の図形を対応づけます。どちらの候補にも名前がない場合は、各候補全体を1つのオブジェクトとして位置と大きさを変えます。単語の対応には `fx.words` または `fx.word` を使います。
+
+効果は対象の部分にかかり、前の段階に戻ると逆向きに再生します。同じ段階で複数の変形領域の並び順も替える場合は、それぞれの関数に `key: "図A"` のような個別の名前を指定します。同じ境界に `#pause(animation: ...)` で画面全体の切り替えを指定した場合は、その切り替えを優先します。`start`、`repeat-last`、`at`、`stretch` と PDF・handout の段階選択は Touying が処理します。
+
+リポジトリのルートで `typst-present examples/alternatives.typ --root .` を実行すると、単語の入れ替え、CeTZ の円の移動・拡大、条件分岐、箇条書きの例を順に試せます。既存の原稿で使うには、原稿が読み込む `presenter.typ` も更新してください。wheel から新版を取り出すには `typst-present --init 新しいディレクトリ` を使えます。
 
 ### 画面切り替え
 

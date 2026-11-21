@@ -123,12 +123,15 @@
     return { transform: matrix.toString() };
   }
 
-  function morph(oldFrame, newFrame, transition) {
+  function morph(oldFrame, newFrame, transition, wholeObject = false) {
     const kind = transition.effect === "morph-words" ? "word" : "object";
     const before = keyedElements(oldFrame, kind);
     const after = keyedElements(newFrame, kind);
     // Measure all pairs before animations change their coordinate systems.
     const pairs = [];
+    if (wholeObject && kind === "object" && before.size === 0 && after.size === 0) {
+      pairs.push({ from: oldFrame, to: newFrame, a: geometry(oldFrame), b: geometry(newFrame) });
+    }
     for (const [key, oldNodes] of before) {
       const newNodes = after.get(key) || [];
       for (let i = 0; i < Math.min(oldNodes.length, newNodes.length); i++) {
@@ -140,9 +143,39 @@
       tween(from, transformTo(a, a), transformTo(a, b), transition.duration);
       tween(to, transformTo(b, a), transformTo(b, b), transition.duration);
     }
-    // Both pages are opaque and their matched objects follow the same path.
-    // Blending the incoming page also blends unmatched content and changes of style.
-    tween(newFrame, { opacity: 0 }, { opacity: 1 }, transition.duration);
+  }
+
+  // Keep the outgoing artwork only for regions changing at this overlay
+  // boundary. The destination already contains the rest of the slide.
+  function animateVariants(outgoing, incoming, forward) {
+    const partners = new Map();
+    function visit(frame, leaving) {
+      const neighbor = leaving === forward ? "after" : "before";
+      for (const node of frame.querySelectorAll("[data-variant]")) {
+        const mark = JSON.parse(node.dataset.variant);
+        const other = mark[neighbor];
+        if (mark.branch === other || !mark.duration) continue;
+        if (leaving) node.style.visibility = "visible";
+        tween(node, { opacity: leaving ? 1 : 0 }, { opacity: leaving ? 0 : 1 }, mark.duration);
+        if (mark.effect === "fade" || other === null) continue;
+        const branches = leaving ? [mark.branch, other] : [other, mark.branch];
+        const key = JSON.stringify([mark.key, mark.effect, mark.duration, mark.layer, ...branches]);
+        if (leaving) {
+          if (!partners.has(key)) partners.set(key, []);
+          partners.get(key).push(node);
+        } else {
+          const from = partners.get(key)?.shift();
+          if (from) morph(from, node, mark, true);
+        }
+      }
+    }
+    if (!outgoing.querySelector("[data-variant]") && !incoming.querySelector("[data-variant]")) return;
+    outgoing.style.background = "transparent";
+    outgoing.style.zIndex = "1";
+    outgoing.style.pointerEvents = "none";
+    outgoing.firstElementChild.style.visibility = "hidden";
+    visit(outgoing, true);
+    visit(incoming, false);
   }
 
   function updatePosition() {
@@ -177,8 +210,12 @@
       // A boundary is owned by the slide on its later side in both directions.
       const trans = pages[Math.max(previous, index)].transition;
       if (trans?.effect === "push") push(oldFrame, active, trans, forward);
-      else if (trans?.effect === "fade") tween(active, { opacity: 0 }, { opacity: 1 }, trans.duration);
-      else if (trans) morph(oldFrame, active, trans);
+      else if (trans) {
+        if (trans.effect !== "fade") morph(oldFrame, active, trans);
+        tween(active, { opacity: 0 }, { opacity: 1 }, trans.duration);
+      } else if (!starts.includes(Math.max(previous, index) + 1)) {
+        animateVariants(oldFrame, active, forward);
+      }
     }
     if (previous === -1 || (adjacent && index > previous)) {
       for (const node of active.querySelectorAll("[data-fade]")) {

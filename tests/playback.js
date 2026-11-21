@@ -180,8 +180,46 @@
           "a forward pause must interpolate the named CeTZ shape's position and size");
   }
 
+  function checkAlternatives() {
+    const frames = () => [...document.querySelectorAll("#slides > .frame")];
+    const earth = '[data-word="地球"]';
+    const showStep = () => key("ArrowRight");
+    const start = boxes(earth)[0].x;
+    showStep();
+    seek(.5);
+    const [outgoing, incoming] = frames();
+    check(aligned(earth).x > start, "the word must move inside its alternative");
+    for (const frame of [outgoing, incoming]) {
+      const fade = frame.querySelector("[data-variant]");
+      const alpha = Number(getComputedStyle(fade).opacity);
+      check(alpha > 0 && alpha < 1 && getComputedStyle(fade).visibility === "visible",
+            "both branches must participate in the local crossfade");
+      check(getComputedStyle(frame).opacity === "1", "unrelated content must not fade");
+    }
+    check(getComputedStyle(outgoing.firstElementChild).visibility === "hidden",
+          "the outgoing slide background must not obscure the destination");
+    showStep();
+    check(frames().length === 1, "holding the last alternative must not replay its animation");
+    showStep();
+    const sample = '[data-object="sample"]';
+    const origin = boxes(sample)[0];
+    showStep();
+    seek(.5);
+    const middle = aligned(sample);
+    check(middle.x > origin.x && middle.width > origin.width, "CeTZ alternative must move and grow");
+    key("ArrowLeft");
+    seek(0);
+    const end = aligned(sample);
+    seek(.5);
+    check(aligned(sample).x < end.x, "CeTZ alternative must also morph in reverse");
+    key("Home");
+    check(frames().length === 1 && getComputedStyle(frames()[0].firstElementChild).visibility === "visible",
+          "interrupting a local transition must restore the destination");
+  }
+
   try {
     if (location.pathname === "/overlays") checkOverlays();
+    else if (location.pathname === "/alternatives") checkAlternatives();
     else checkDemo();
     result = "passed";
   } catch (error) {

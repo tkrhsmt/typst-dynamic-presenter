@@ -36,7 +36,9 @@
   for z in layers {
     let pieces = ds.filter(d => layer(d) == z)
     if pieces.all(d => cetz.drawable.TAG.hidden in d.tags) { pieces } else {
-      let data = if mark.kind == "object" and layers.len() > 1 { mark + (layer: z) } else { mark }
+      let data = if mark.kind == "variant" or (mark.kind == "object" and layers.len() > 1) {
+        mark + (layer: z)
+      } else { mark }
       (delimiter((kind: "begin", mark: data), z), ..pieces, delimiter((kind: "end"), z))
     }
   }
@@ -114,17 +116,21 @@
 
 // Preserve the native marker's selector resolution, repetition count and any
 // implicit waypoint declarations. Decorate only its rendering callback.
-#let _entrance(native, animation, duration) = {
-  _validate(animation, duration)
-  if not _playing or animation == "appear" { return native }
+#let _wrap-render(native, wrapper) = {
   let decorate(node) = {
     if node.func() == metadata and node.value.kind == "touying-fn-wrapper" {
       let args = node.value
-      args.fn = _at-entry.with(args.fn, duration)
+      args.fn = wrapper(args.fn)
       [#metadata(args)#node.label]
     } else { node }
   }
   if native.has("children") { native.children.map(decorate).sum(default: []) } else { decorate(native) }
+}
+
+#let _entrance(native, animation, duration) = {
+  _validate(animation, duration)
+  if not _playing or animation == "appear" { return native }
+  _wrap-render(native, render => _at-entry.with(render, duration))
 }
 
 // Use the same frame on every subslide and in print, so entrance tagging does
@@ -141,6 +147,100 @@
 #let only(visible-subslides, body, animation: "appear", duration: 450) = _entrance(
   _touying.only(visible-subslides, _frame(body, animation)), animation, duration,
 )
+
+// Probe the same native selector with branch numbers in place of the bodies.
+// This retains first-match precedence, resolved starts, and waypoint ranges,
+// without evaluating an author's content-producing function an extra time.
+#let _branch-probe(render, args) = {
+  let u = _touying.utils
+  let pos = args.pos()
+  if render == u.effect {
+    let spec = pos.at(1)
+    let resolved = args.named().at("resolved-subslides", default: none)
+    return self => if u.only(self: self, spec, true, resolved-subslides: resolved) == true { 1 } else { 0 }
+  }
+  if render in (u.item-by-item, u.item-by-item-fn) {
+    let count = u.tree.count-items(pos.last())
+    return self => {
+      let start = u._get-item-by-item-start(self, args.named().start)
+      calc.clamp(self.subslide - start + 1, 0, count)
+    }
+  }
+  if render == u.animate {
+    // Let Touying apply its own priority and placement rules to small tokens.
+    let effects = args.named().effects.enumerate().map(((i, rule)) => {
+      let kind = rule.effect
+      let token = if type(kind) == function { (body, ..) => body + "/" + str(i) }
+      else if type(kind) == dictionary { _touying.swap("swap" + str(i)) }
+      else if kind == "cover" { _touying.swap("covered") }
+      else { kind }
+      rule + (effect: token)
+    })
+    return self => render(self: self, "shown", ..args.named(), effects: effects)
+  }
+  let tokens = if render == u.alternatives {
+    range(pos.len())
+  } else if render == u.alternatives-match {
+    let cases = pos.first()
+    let pairs = if type(cases) == dictionary { cases.pairs() } else { cases }
+    (pairs.enumerate().map(((i, pair)) => (pair.first(), i)),)
+  } else if render == u.alternatives-fn { (i => i,) }
+  else { (pos.first(), i => i) } // alternatives-cases
+  self => render(self: self, ..tokens, ..args.named(), stretch: false)
+}
+
+#let _name-drawing(el) = {
+  let key = el.at("name", default: none)
+  if key != none { (kind: "object", key: key) }
+}
+
+#let _variant-body(body, mark) = {
+  if type(body) == array {
+    import "@preview/cetz:0.5.3" as cetz
+    return (ctx => {
+      let commands = if mark.effect == "morph-objects" {
+        body.map(cmd => _decorate-drawing(cmd, _name-drawing))
+      } else { body }
+      let result = cetz.process.many(ctx, commands, compute-bounds: false)
+      (ctx: result.ctx, drawables: _bracket(cetz, mark, result.drawables))
+    },)
+  }
+  _tag(mark, _frame(body, "fade"))
+}
+
+#let _render-variant(render, effect, ms, key, self: none, ..args) = {
+  let body = render(self: self, ..args)
+  if type(body) == function { return body }
+  let select = _branch-probe(render, args)
+  let branch(on) = select(self + (subslide: on))
+  let current = branch(self.subslide)
+  if current == none { return body }
+  let before = if self.subslide > 1 { branch(self.subslide - 1) }
+  let after = branch(self.subslide + 1)
+  _variant-body(body, (kind: "variant", effect: effect, duration: ms, key: key,
+    branch: current, before: before, after: after))
+}
+
+#let _variants(native, animation: "appear", duration: auto, key: none, ..args) = {
+  assert(animation in ("appear", "fade", "morph-objects", "morph-words"))
+  let ms = if duration != auto { duration } else if animation == "fade" { 450 } else { 650 }
+  _duration(ms)
+  assert(key == none or type(key) == str)
+  let marker = native(..args)
+  if not _playing or animation == "appear" { return marker }
+  _wrap-render(marker, render => _render-variant.with(render, animation, ms, key))
+}
+
+#let alternatives = _variants.with(_touying.alternatives)
+#let alternatives-match = _variants.with(_touying.alternatives-match)
+#let alternatives-fn = _variants.with(_touying.alternatives-fn)
+#let alternatives-cases = _variants.with(_touying.alternatives-cases)
+#let effect = _variants.with(_touying.effect)
+#let item-by-item = _variants.with(_touying.item-by-item)
+#let item-by-item-fn = _variants.with(_touying.item-by-item-fn)
+#let animate = _variants.with(_touying.animate)
+#let animate-hidden = _variants.with(_touying.animate-hidden)
+#let animate-removed = _variants.with(_touying.animate-removed)
 
 /// Keep the pause cursor native. auto selects exactly the newly reached step.
 #let pause(animation: "appear", duration: auto, direction: "left") = {
@@ -162,10 +262,7 @@
     if type(cmd) == content and cmd.func() == metadata and cmd.at("label", default: none) == <tdp-pause-transition> {
       cmd
     } else if morph {
-      commands.push(_decorate-drawing(cmd, el => {
-        let key = el.at("name", default: none)
-        if key != none { (kind: "object", key: key) }
-      }))
+      commands.push(_decorate-drawing(cmd, _name-drawing))
     } else { commands.push(cmd) }
   }
   cetz.canvas(..options, commands)
