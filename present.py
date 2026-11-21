@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Compile a Touying .typ file to a self-contained projection player."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import webbrowser
+import xml.etree.ElementTree as ET
+from html import escape
+
+PLAYER = Path(__file__).resolve().parent / "player"
+SVG = "http://www.w3.org/2000/svg"
+XLINK = "http://www.w3.org/1999/xlink"
+ET.register_namespace("", SVG)
+ET.register_namespace("xlink", XLINK)
+ET.register_namespace("html", "http://www.w3.org/1999/xhtml")
+
+
+def group_drawing_ranges(parent):
+    """Turn CeTZ paint-order delimiters into SVG groups without moving paths."""
+    children = list(parent)
+    stack = []
+    output = []
+    changed = False
+    for child in children:
+        marker = child
+        while marker.tag == f"{{{SVG}}}g" and len(marker) == 1 and "data-typst-label" not in marker.attrib:
+            marker = marker[0]
+        label = marker.get("data-typst-label", "")
+        if label.startswith("tdp:"):
+            data = json.loads(label[4:])
+            if data["kind"] == "begin":
+                group = ET.Element(f"{{{SVG}}}g", {"data-typst-label": "tdp:" + json.dumps(data["mark"])})
+                (stack[-1] if stack else output).append(group)
+                stack.append(group)
+                changed = True
+                continue
+            if data["kind"] == "end":
+                if not stack:
+                    raise ValueError("Unexpected end of a CeTZ drawing group")
+                stack.pop()
+                continue
+        if len(child):
+            group_drawing_ranges(child)
+        (stack[-1] if stack else output).append(child)
+    if stack:
+        raise ValueError("Unclosed CeTZ drawing group")
+    if changed:
+        parent[:] = output
+
+
+def read_page(path, page_number):
+    """Keep glyphs, clipping paths and gradients local to each mounted page."""
+    svg = ET.parse(path).getroot()
+    group_drawing_ranges(svg)
+    ids = {node.attrib["id"]: f'p{page_number}-{node.attrib["id"]}'
+           for node in svg.iter() if "id" in node.attrib}
+    transition = None
+    objects = set()
+    for node in svg.iter():
+        for attr, value in list(node.attrib.items()):
+            if attr == "id":
+                node.set(attr, ids[value])
+            elif attr in ("href", f"{{{XLINK}}}href") and value.startswith("#") and value[1:] in ids:
+                node.set(attr, "#" + ids[value[1:]])
+            elif "url(#" in value:
+                node.set(attr, re.sub(r"url\(#([^)]*)\)", lambda m: f"url(#{ids.get(m[1], m[1])})", value))
+
+        label = node.get("data-typst-label", "")
+        if not label.startswith("tdp:"):
+            continue
+        mark = json.loads(label[4:])
+        del node.attrib["data-typst-label"]
+        kind = mark["kind"]
+        if kind == "transition":
+            if transition is not None:
+                raise ValueError(f"Page {page_number} has more than one transition")
+            transition = mark
+        elif kind in ("object", "word"):
+            key = mark["key"]
+            if kind == "object":
+                part = (key, mark.get("layer"))
+                if part in objects:
+                    raise ValueError(f"Page {page_number} repeats object key {key!r}")
+                objects.add(part)
+                if "layer" in mark:
+                    node.set("data-object-layer", str(mark["layer"]))
+            node.set("data-" + kind, key)
+        elif kind == "fade":
+            node.set("data-fade", str(mark["duration"]))
+    return {"svg": ET.tostring(svg, encoding="unicode"), "transition": transition}
+
+
+def build(source, root, output):
+    version = subprocess.check_output(["typst", "--version"], text=True).strip()
+    match = re.search(r"typst (\d+)\.(\d+)", version)
+    if not match or tuple(map(int, match.groups())) < (0, 15):
+        raise ValueError(f"Typst 0.15 or later is required (found {version})")
+    options = ["--root", str(root), "--input", "dynamic-presenter=1"]
+    with tempfile.TemporaryDirectory(prefix="typst-presenter-") as tmp:
+        subprocess.run(["typst", "compile", *options, str(source), f"{tmp}/{{p}}.svg"], check=True)
+        files = sorted(Path(tmp).glob("*.svg"), key=lambda f: int(f.stem))
+        pages = [read_page(path, int(path.stem)) for path in files]
+
+    if not pages:
+        raise ValueError("The document has no pages")
+    query = ('(starts: query(<touying-metadata>).filter(m => m.value == (kind: "touying-new-slide"))'
+             '.map(m => m.location().page()), '
+             'pauses: query(<tdp-pause-transition>).map(m => (m.location().page(), m.value)))')
+    metadata = json.loads(subprocess.check_output(["typst", "eval", *options, "--in", str(source), query]))
+    for page, transition in metadata["pauses"]:
+        frame = pages[page - 1]
+        if frame["transition"] not in (None, transition):
+            raise ValueError(f"Page {page} has conflicting transitions")
+        frame["transition"] = transition
+    starts = metadata["starts"]
+    starts = sorted({1, *starts}) if starts else list(range(1, len(pages) + 1))
+    deck = {"pages": pages, "starts": starts}
+    data = json.dumps(deck, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
+    template = (PLAYER / "index.html").read_text(encoding="utf-8")
+    assets = {"TITLE": escape(source.stem), "CSS": (PLAYER / "stage.css").read_text(encoding="utf-8"),
+              "JS": (PLAYER / "stage.js").read_text(encoding="utf-8"), "DECK": data}
+    document = re.sub(r"@@(TITLE|CSS|JS|DECK)@@", lambda m: assets[m[1]], template)
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    # A failed compile or write must leave a previous working deck intact.
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent, delete=False) as file:
+        tmp_path = Path(file.name)
+        try:
+            file.write(document)
+            file.close()
+            os.replace(tmp_path, output)
+        finally:
+            tmp_path.unlink(missing_ok=True)
+    return len(starts), len(pages)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path, help="Touying .typ file")
+    parser.add_argument("-o", "--output", type=Path, help="output HTML (default: next to the source)")
+    parser.add_argument("--root", type=Path, help="Typst project root (default: current directory if it contains the source, else its directory)")
+    parser.add_argument("--build-only", action="store_true", help="write the HTML without opening the browser")
+    args = parser.parse_args()
+    source = args.source.resolve()
+    output = (args.output or source.with_suffix(".html")).resolve()
+    if source.suffix.lower() != ".typ" or not source.is_file():
+        parser.error(f"expected an existing .typ file: {source}")
+    if output.suffix.lower() not in (".html", ".htm"):
+        parser.error("the output must have an .html or .htm extension")
+    root = (args.root or os.environ.get("TYPST_ROOT")
+            or (Path.cwd() if Path.cwd() in source.parents else source.parent))
+    try:
+        slides, frames = build(source, Path(root).resolve(), output)
+    except FileNotFoundError as error:
+        print(f"Error: {error}. Check that Typst is on PATH and the player files are installed.", file=sys.stderr)
+        return 1
+    except subprocess.CalledProcessError as error:
+        return error.returncode or 1
+    except (ValueError, OSError, ET.ParseError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    print(f"{output} ({slides} slides, {frames} frames)")
+    if not args.build_only and not webbrowser.open(output.as_uri()):
+        print("Open the HTML file in your browser to start presenting.", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
