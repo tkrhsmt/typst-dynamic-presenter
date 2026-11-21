@@ -2,3 +2,5 @@ __pycache__/
 /build/
 /demo.html
 /demo.pdf
+/dist/
+/*.egg-info/

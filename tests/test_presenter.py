@@ -13,6 +13,8 @@ import unittest
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
+CLI = ([os.environ["TYPST_PRESENT_CLI"]] if "TYPST_PRESENT_CLI" in os.environ
+       else [sys.executable, ROOT / "present.py"])
 
 
 def deck_data(html):
@@ -27,12 +29,12 @@ class PresenterTest(unittest.TestCase):
         cls.addClassCleanup(cls.workspace.cleanup)
         cls.tmp = Path(cls.workspace.name)
         cls.output = cls.tmp / "demo.html"
-        subprocess.run([sys.executable, ROOT / "present.py", ROOT / "demo.typ",
+        subprocess.run([*CLI, ROOT / "demo.typ",
                         "--build-only", "-o", cls.output], cwd=cls.tmp, check=True)
         cls.html = cls.output.read_text(encoding="utf-8")
         cls.overlay_source = ROOT / "tests" / "overlays.typ"
         overlay_output = cls.tmp / "overlays.html"
-        subprocess.run([sys.executable, ROOT / "present.py", cls.overlay_source, "--root", ROOT,
+        subprocess.run([*CLI, cls.overlay_source, "--root", ROOT,
                         "--build-only", "-o", overlay_output], check=True)
         cls.overlay_html = overlay_output.read_text(encoding="utf-8")
 
@@ -87,11 +89,40 @@ class PresenterTest(unittest.TestCase):
                           encoding="utf-8")
         output = self.tmp / "previous.html"
         output.write_text("previous deck", encoding="utf-8")
-        result = subprocess.run([sys.executable, ROOT / "present.py", source, "--build-only",
+        result = subprocess.run([*CLI, source, "--build-only",
                                  "-o", output], capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("repeats object key", result.stderr)
         self.assertEqual(output.read_text(encoding="utf-8"), "previous deck")
+
+    def test_project_outside_checkout(self):
+        project = self.tmp / "出張 発表"
+        cwd = self.tmp / "作業場所"
+        cwd.mkdir()
+        subprocess.run([*CLI, "--init", project], cwd=cwd, check=True)
+        subprocess.run([*CLI, "--init"], cwd=project, check=True)
+        helper = project / "presenter.typ"
+        self.assertEqual(helper.read_bytes(), (ROOT / "presenter.typ").read_bytes())
+
+        (project / "title.txt").write_text("Opening", encoding="utf-8")
+        (project / "logo.svg").write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">'
+            '<circle cx="5" cy="5" r="4"/></svg>', encoding="utf-8")
+        source = project / "talk.typ"
+        source.write_text(
+            '#import "@preview/touying:0.8.0": *\n#import themes.simple: simple-theme, slide\n'
+            '#import "presenter.typ" as fx\n#show: simple-theme\n'
+            '#slide[#read("/title.txt") #image("logo.svg")]\n#slide[#fx.transition("push")End]',
+            encoding="utf-8")
+        subprocess.run([*CLI, source, "--build-only"], cwd=cwd, check=True)
+        html = source.with_suffix(".html").read_text(encoding="utf-8")
+        self.assertEqual(deck_data(html)["pages"][1]["transition"]["effect"], "push")
+        self.assertNotIn("@@JS@@", html)
+
+        helper.write_text("// local changes", encoding="utf-8")
+        result = subprocess.run([*CLI, "--init"], cwd=project, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(helper.read_text(encoding="utf-8"), "// local changes")
 
     @unittest.skipUnless(os.environ.get("CHROMIUM"), "set CHROMIUM to run the browser geometry checks")
     def test_browser_playback(self):

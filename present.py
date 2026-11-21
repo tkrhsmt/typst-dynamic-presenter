@@ -12,7 +12,8 @@ import webbrowser
 import xml.etree.ElementTree as ET
 from html import escape
 
-PLAYER = Path(__file__).resolve().parent / "player"
+PACKAGE_DIR = Path(__file__).resolve().parent
+PLAYER = PACKAGE_DIR / "player"
 SVG = "http://www.w3.org/2000/svg"
 XLINK = "http://www.w3.org/1999/xlink"
 ET.register_namespace("", SVG)
@@ -139,21 +140,52 @@ def build(source, root, output):
     return len(starts), len(pages)
 
 
-def main():
+def init_project(directory):
+    helper = directory / "presenter.typ"
+    contents = (PACKAGE_DIR / "presenter.typ").read_bytes()
+    directory.mkdir(parents=True, exist_ok=True)
+    try:
+        file = helper.open("xb")
+    except FileExistsError:
+        if helper.is_file() and helper.read_bytes() == contents:
+            return helper
+        raise ValueError(f"{helper} already exists with different content. Your copy was kept.") from None
+    try:
+        with file:
+            file.write(contents)
+    except OSError:
+        helper.unlink(missing_ok=True)
+        raise
+    return helper
+
+
+def main(*, checkout_root=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path, help="Touying .typ file")
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("source", nargs="?", type=Path, help="Touying .typ file")
+    action.add_argument("--init", nargs="?", const=Path("."), type=Path, metavar="DIR",
+                        help="place the bundled presenter.typ in DIR (default: current directory)")
     parser.add_argument("-o", "--output", type=Path, help="output HTML (default: next to the source)")
-    parser.add_argument("--root", type=Path, help="Typst project root (default: current directory if it contains the source, else its directory)")
+    parser.add_argument("--root", type=Path, help="Typst project root (overrides TYPST_ROOT)")
     parser.add_argument("--build-only", action="store_true", help="write the HTML without opening the browser")
     args = parser.parse_args()
+    if args.init is not None:
+        if args.output or args.root or args.build_only:
+            parser.error("--output, --root and --build-only apply to a .typ source")
+        try:
+            print(init_project(args.init.resolve()))
+        except (OSError, ValueError) as error:
+            print(f"Error: {error}", file=sys.stderr)
+            return 1
+        return 0
     source = args.source.resolve()
     output = (args.output or source.with_suffix(".html")).resolve()
     if source.suffix.lower() != ".typ" or not source.is_file():
         parser.error(f"expected an existing .typ file: {source}")
     if output.suffix.lower() not in (".html", ".htm"):
         parser.error("the output must have an .html or .htm extension")
-    root = (args.root or os.environ.get("TYPST_ROOT")
-            or (Path.cwd() if Path.cwd() in source.parents else source.parent))
+    default_root = checkout_root if checkout_root in source.parents else source.parent
+    root = args.root or os.environ.get("TYPST_ROOT") or default_root
     try:
         slides, frames = build(source, Path(root).resolve(), output)
     except FileNotFoundError as error:
@@ -171,4 +203,5 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # Preserve the checkout launcher's historical root for nested manuscripts.
+    sys.exit(main(checkout_root=Path.cwd()))

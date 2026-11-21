@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "typst-dynamic-presenter"
+version = "0.1.0"
+description = "Compile Touying slides into a self-contained animated HTML presentation"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+
+[project.scripts]
+typst-present = "typst_dynamic_presenter.present:main"
+
+[tool.setuptools]
+packages = ["typst_dynamic_presenter"]
+package-dir = {typst_dynamic_presenter = "."}
+
+[tool.setuptools.package-data]
+typst_dynamic_presenter = ["presenter.typ", "player/index.html", "player/stage.css", "player/stage.js"]

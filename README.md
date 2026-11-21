@@ -2,12 +2,29 @@
 
 Touying で書いたスライドを、プロジェクタ用の HTML に変換します。数式・図・文字は Typst が組版した SVG のまま投影されます。画面切り替えと段階表示はスライドの `.typ` に記述します。
 
-## デモを再生する
+## インストールして変換する
 
-Python 3.9 以上と Typst CLI 0.15 以上を用意し、リポジトリのルートで実行します。Python の追加パッケージは不要です。
+原稿を変換する PC に Python 3.9 以上、Typst CLI 0.15 以上、pipx を用意します。配布された wheel ファイルがあるディレクトリで、一度だけインストールします。
 
 ```sh
-python3 present.py demo.typ
+pipx install ./typst_dynamic_presenter-0.1.0-py3-none-any.whl
+```
+
+ソースからインストールする場合は、リポジトリのルートで `pipx install .` を実行します。既存の Python 仮想環境では `python -m pip install .` でも使えます。インストール後、どのディレクトリからでも原稿のパスを指定できます。pipx でインストールしたコマンドが見つからない場合は `pipx ensurepath` を実行し、ターミナルを開き直してください。
+
+```sh
+typst-present ~/slides/talk.typ
+typst-present ~/slides/talk.typ --build-only -o talk.html
+```
+
+1行目は原稿の隣に `talk.html` を作ってブラウザで開きます。2行目は現在のディレクトリに HTML を書き出します。Typst のプロジェクトルートは既定で原稿のあるディレクトリです。親ディレクトリで管理している共通の図やフォント定義を読み込む場合は、例えば `typst-present ~/slides/src/talk.typ --root ~/slides` と指定できます。
+
+## デモを再生する
+
+このリポジトリのデモは次のコマンドで開けます。ソースから直接試す場合は、従来どおり `python3 present.py demo.typ` も使えます。
+
+```sh
+typst-present demo.typ
 ```
 
 ブラウザで `demo.html` が開きます。**F** で全画面にし、**→** を5回押すと、オブジェクトの変形 → 表示 → フェード → プッシュ → 単語の変形を順に確認できます。**←** で各段階を戻れます。
@@ -16,18 +33,21 @@ python3 present.py demo.typ
 
 ```sh
 # ブラウザを起動せず、出力先を指定してビルド
-python3 present.py demo.typ --build-only -o build/talk.html
+typst-present demo.typ --build-only -o build/talk.html
 
 # 同じ原稿から、HTML の各段階に対応する6ページの静的 PDF を作成
 typst compile demo.typ
-
-# デモで handout を有効にし、各スライドの最終段階を収めた4ページの PDF を作成
-typst compile --input handout=true demo.typ demo-handout.pdf
 ```
 
 ## 自分のスライドで使う
 
-`presenter.typ` を原稿と同じディレクトリにコピーします。Touying とテーマを読み込んだ後、拡張する関数を同名でインポートします。
+投影用の効果を使う原稿には、同梱の `presenter.typ` を次のコマンドで配置します。ディレクトリを省略すると現在のディレクトリが対象です。すでに同じファイルがあるプロジェクトは、そのまま変換できます。原稿を他の人に渡すときは、このファイルも一緒に渡してください。
+
+```sh
+typst-present --init ~/slides
+```
+
+Touying とテーマを読み込んだ後、拡張する関数を同名でインポートします。
 
 ```typst
 #import "@preview/touying:0.8.0": *
@@ -66,7 +86,9 @@ typst compile --input handout=true demo.typ demo-handout.pdf
 
 `only` と `uncover` は Touying の可視範囲、相対指定、ウェイポイントをそのまま使います。`animation` の既定値は `"appear"` です。`"fade"` は表示開始時に働き、同じ要素が表示され続ける間は再生を繰り返しません。`duration` の単位はミリ秒で、フェードの既定は 450 ms です。
 
-通常の `typst compile` は各段階を独立した PDF ページとして出力します。配布用にまとめる場合はテーマに `config-common(handout: true)` を渡します。Touying の既定では各スライドの最終段階が採用され、途中だけの `only` の注釈は配布版から外れます。デモにはこの設定を切り替える `--input handout=true` を用意しています。
+通常の `typst compile` は各段階を独立した PDF ページとして出力します。配布用にまとめる場合はテーマに `config-common(handout: true)` を渡します。Touying の既定では各スライドの最終段階が採用され、途中だけの `only` の注釈は配布版から外れます。
+
+原稿内で `config-common(handout: sys.inputs.at("handout", default: "false") == "true")` と設定すると、`typst compile --input handout=true talk.typ handout.pdf` で配布版に切り替えられます。
 
 ### 画面切り替え
 
@@ -102,8 +124,6 @@ typst compile --input handout=true demo.typ demo-handout.pdf
 
 Touying の描画コマンドは CeTZ の配列に `(only(...),)` のように入れます。複数のパスや文字を一緒に動かすときは、トップレベルの `group(name: "名前", {...})` にまとめます。名前は他のキャンバスも含めて同じページ内で一意にします。特定の描画だけに明示的にキーを付ける場合は、CeTZ のコマンド列を `fx.object("キー", {...})` で囲めます。
 
-`python3 present.py 原稿.typ` は原稿の隣に同名の HTML を生成します。サブディレクトリの原稿で共通の画像や Typst ファイルを参照する場合は、`--root プロジェクトディレクトリ` を指定できます。
-
 ### 投影中の操作
 
 | 操作 | キー・入力 |
@@ -121,3 +141,9 @@ Touying の描画コマンドは CeTZ の配列に `(only(...),)` のように�
 ## テスト
 
 `python3 -m unittest discover -s tests` でコンパイルと静的出力を検証できます。`CHROMIUM` 環境変数に Chrome・Chromium・Brave の実行ファイルを指定すると、変形途中の座標、フェードの不透明度、プッシュの向き、連続操作もブラウザで検証します。
+
+インストールした CLI を対象にする場合は `TYPST_PRESENT_CLI=typst-present python3 -m unittest discover -s tests` を使います。
+
+## CLI を配布する
+
+リポジトリのルートで `python3 -m pip wheel --no-deps . -w dist` を実行すると、`dist/` に Python wheel ができます。この1ファイルに CLI、プレーヤーの HTML・CSS・JavaScript、原稿用の `presenter.typ` が入っています。完成したスライドの投影だけが目的なら、生成した HTML を渡すだけで再生できます。
