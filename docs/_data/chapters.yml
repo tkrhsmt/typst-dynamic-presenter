@@ -1,0 +1,18 @@
+- file: start
+  title: 最初のスライドを作る
+  detail: CLI のインストールから、動く HTML と配布用 PDF の作成まで。
+- file: authoring
+  title: 段階表示と画面切り替え
+  detail: 説明を順に見せ、図形・数式・単語を次の位置へ移す。
+- file: diagrams
+  title: 候補の切り替えと CeTZ
+  detail: 段落や図の一部分を差し替え、背景や見出しを固定する。
+- file: reference
+  title: CLI・関数リファレンス
+  detail: 引数、効果の対応表、既定値、プロジェクトルートの解決順。
+- file: presenting
+  title: 投影操作とトラブル対応
+  detail: キー操作、レーザー、ルーペ、ビルドや投影で困ったときの対処。
+- file: internals
+  title: 変換の仕組みと開発
+  detail: SVG と段階情報を HTML にまとめる処理、テスト、wheel の作成。

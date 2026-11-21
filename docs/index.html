@@ -1,0 +1,29 @@
+---
+title: ドキュメント
+description: Typst と Touying で書いた原稿を、段階表示と画面切り替えに対応する単体 HTML に変換するための日本語マニュアル。
+home: true
+---
+<section class="hero" aria-labelledby="title">
+  <div class="hero-copy">
+    <p class="eyebrow">ユーザーガイド</p>
+    <h1 id="title">Typst スライドの<br>執筆と投影</h1>
+    <p class="lede">Touying の原稿から、ブラウザで投影できるひとつの HTML を作ります。数式や図は Typst の組版を保ち、話の進行に合わせて表示を切り替えられます。</p>
+    <a class="primary" href="start.html">最初のスライドを作る</a>
+  </div>
+  <figure class="preview">
+    <img id="demo-image" src="assets/frame-1.webp" width="1280" height="720" alt="月の公転。地球と月を楕円軌道の模式図に配置した最初のスライド。">
+    <figcaption>
+      <div class="preview-meta"><strong>月をめぐる視点</strong><span id="demo-caption" aria-live="polite">スライド 1 / 4 · 月の公転</span></div>
+      <div id="demo-controls" hidden><button id="demo-prev" type="button" disabled>戻る</button><button id="demo-next" type="button">進む</button></div>
+    </figcaption>
+  </figure>
+</section>
+<section id="contents" class="contents" aria-labelledby="contents-title">
+  <h2 id="contents-title">ドキュメント目次</h2>
+  <div class="chapters">
+    {% for chapter in site.data.chapters %}
+    <a href="{{ chapter.file }}.html"><h3>{{ chapter.title }}</h3><p>{{ chapter.detail }}</p></a>
+    {% endfor %}
+  </div>
+</section>
+<script src="assets/preview.js" defer></script>

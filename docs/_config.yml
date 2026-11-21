@@ -1,0 +1,13 @@
+title: Typst Dynamic Presenter
+lang: ja
+version: "0.3.1"
+markdown: kramdown
+kramdown:
+  input: GFM
+  syntax_highlighter_opts:
+    disable: true
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: manual
