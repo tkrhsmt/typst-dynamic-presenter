@@ -29,7 +29,7 @@
           <a href="{{ chapter.file | append: '.html' | relative_url }}"{% if chapter.file == page.chapter %} aria-current="page"{% endif %}>{{ chapter.title }}</a>
         {% endfor %}
       </nav></aside>
-      <main id="main" class="article">
+      <main id="main" class="article{% if page.chapter == 'reference' %} reference{% endif %}">
         {% if page.function %}<a class="function-index" href="{{ '/reference.html' | relative_url }}#functions">関数一覧</a>{% endif %}
         <h1>{{ page.title }}</h1>
         <p class="intro">{{ page.description }}</p>

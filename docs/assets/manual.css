@@ -9,6 +9,7 @@
   color: var(--ink);
   background: #fff;
   line-height: 1.85;
+  line-break: strict;
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
@@ -33,6 +34,7 @@ a:hover { text-decoration-thickness: 2px; }
 .eyebrow { display: flex; align-items: center; gap: .7rem; margin: 0 0 1.3rem; font-size: .875rem; font-weight: 650; color: var(--teal); }
 .eyebrow::before { content: ""; width: 1.8rem; height: 2px; background: currentColor; }
 h1, h2, h3 { line-height: 1.45; text-wrap: pretty; }
+:where(h1, h2, h3, p, li, th, td) { word-break: auto-phrase; }
 .hero h1 { font-size: clamp(2.45rem, 4vw, 4rem); font-weight: 750; letter-spacing: -.065em; margin: 0; line-height: 1.24; }
 .lede { font-size: 1.045rem; color: var(--muted); margin: 1.4rem 0 1.65rem; max-width: 32em; }
 .primary { display: inline-block; background: var(--teal); color: #fff; padding: .65rem 1.2rem; border-radius: .35rem; font-weight: 650; text-decoration: none; }
@@ -65,7 +67,7 @@ h1, h2, h3 { line-height: 1.45; text-wrap: pretty; }
 .reader aside a { padding: .38rem .85rem; text-decoration: none; color: var(--muted); border-left: 2px solid var(--line); }
 .reader aside a.toc-title { border: 0; color: var(--ink); font-weight: 700; padding-bottom: .85rem; }
 .reader aside a[aria-current] { background: var(--pale); border-color: var(--teal); color: var(--teal); font-weight: 700; }
-.article { min-width: 0; overflow-wrap: anywhere; }
+.article { min-width: 0; overflow-wrap: break-word; }
 .article h1 { font-size: clamp(2rem, 3.4vw, 2.8rem); letter-spacing: -.045em; margin: 0; }
 .intro { color: var(--muted); font-size: 1.1rem; margin: .8rem 0 2rem; }
 .article h2 { font-size: 1.55rem; border-top: 1px solid var(--line); padding-top: 1.7rem; margin: 2.5rem 0 1rem; letter-spacing: -.035em; }
@@ -74,9 +76,16 @@ h1, h2, h3 { line-height: 1.45; text-wrap: pretty; }
 .article ul, .article ol { padding-left: 1.55rem; }
 code, pre { font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace; }
 code { font-size: .91em; background: #f0f4f2; border-radius: .22em; padding: .12em .26em; }
+.article :not(pre) > code {
+  display: inline-block; max-inline-size: 100%; line-height: 1.5; word-break: normal;
+}
 pre { overflow: auto; padding: 1.15rem 1.35rem; background: #15353a; color: #f0f7f3; border-radius: .45rem; line-height: 1.68; tab-size: 2; }
 pre code { padding: 0; background: transparent; font-size: .91rem; }
 .article table { display: block; overflow-x: auto; border-collapse: collapse; margin: 1rem 0 1.5rem; }
+.article th { white-space: nowrap; }
+.reference td:first-child code { white-space: nowrap; }
+.article td:last-child, .reference td:nth-child(2) { min-inline-size: 10em; }
+.reference td:nth-child(3) { min-inline-size: 15em; }
 th, td { border-bottom: 1px solid var(--line); padding: .6rem .85rem; text-align: left; vertical-align: top; }
 th { background: var(--pale); font-weight: 670; }
 kbd { font: 600 .92em ui-monospace, monospace; border: 1px solid #bdccc6; border-bottom-width: 2px; padding: .08rem .35rem; border-radius: .27rem; white-space: nowrap; }
