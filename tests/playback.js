@@ -1,8 +1,9 @@
 // Executed after the real player has mounted the compiled demo in Chromium.
-(() => {
+(async () => {
   let result;
   const check = (condition, message) => { if (!condition) throw Error(message); };
-  const key = (key, options = {}) => document.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...options }));
+  const key = (key, options = {}) => document.activeElement.dispatchEvent(
+    new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...options }));
   const boxes = selector => [...document.querySelectorAll(selector)].map(el => el.getBoundingClientRect());
   const seek = fraction => {
     const stage = document.querySelector("#stage");
@@ -104,7 +105,99 @@
     check(getComputedStyle(laser).visibility === "hidden", "laser must hide outside the stage");
   }
 
-  function checkDemo() {
+  async function checkSlideNavigation() {
+    const overview = document.getElementById("overview");
+    const grid = document.getElementById("slide-grid");
+    const input = document.getElementById("slide-number");
+    const position = () => document.getElementById("position").textContent;
+    key("ArrowRight", { shiftKey: true });
+    key("ArrowRight");
+    const original = position();
+    key("g");
+    const current = grid.querySelector('[aria-current="page"]');
+    check(overview.open && grid.children.length === 4 && current === grid.children[1] &&
+          document.activeElement === current, "overview must group overlays and focus the active slide");
+    check(current.textContent.includes("3段階"), "overview must show the number of steps");
+    await current.querySelector("img").decode();
+    grid.style.maxHeight = "80px";
+    check(grid.scrollHeight > grid.clientHeight &&
+          current.querySelector(".slide-caption").getBoundingClientRect().bottom <= current.getBoundingClientRect().bottom,
+          "a short viewport must scroll without clipping the slide labels");
+    grid.style.removeProperty("max-height");
+    key("ArrowRight");
+    check(document.activeElement === grid.children[2] && position() === original, "browsing thumbnails advanced playback");
+    key("Escape");
+    check(!overview.open && position() === original && original.includes("2/3"), "cancel must preserve the current step");
+
+    document.getElementById("show-overview").click();
+    current.querySelector("img").click();
+    check(!overview.open && position().includes("段階 1/3"), "choosing a thumbnail must land on its first step");
+    key("Enter");
+    check(position() === original, "Enter must resume step-by-step playback after a jump");
+    key("ArrowRight", { shiftKey: true });
+    check(position() === "3 / 4", "Shift+Right must skip remaining steps");
+    key("ArrowLeft", { shiftKey: true });
+    check(position().includes("段階 1/3"), "Shift+Left must land on the previous slide's first step");
+
+    key("4");
+    check(overview.open && document.activeElement === input && input.value === "4", "digit shortcut lost the first digit");
+    for (const invalid of ["", "0", "5", "1.5"]) {
+      input.value = invalid;
+      input.form.requestSubmit();
+      check(overview.open && position().startsWith("2 / 4"), "invalid slide number navigated");
+    }
+    input.value = "4";
+    input.form.querySelector("button").click();
+    check(!overview.open && position() === "4 / 4" && document.getElementById("next").disabled,
+          "number entry must jump directly to the destination");
+    key("ArrowRight", { shiftKey: true });
+    key("Home");
+    key("ArrowLeft", { shiftKey: true });
+    check(position() === "1 / 4" && document.getElementById("prev").disabled, "jumps must respect deck boundaries");
+  }
+
+  function checkToolSizes() {
+    const panel = document.getElementById("tool-sizes");
+    const toggle = document.getElementById("toggle-sizes");
+    const stage = document.getElementById("stage");
+    const diameter = () => document.getElementById("laser").getBoundingClientRect().width;
+    const lensClip = () => getComputedStyle(document.getElementById("lens")).clipPath;
+    const spot = () => getComputedStyle(stage, "::after").backgroundImage;
+    function adjust(id, value) {
+      const slider = document.getElementById(id);
+      slider.value = value;
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+      slider.click();
+      check(!panel.hidden, "adjusting the size closed the panel");
+    }
+    document.getElementById("spotlight").click();
+    const originalSpot = spot(), originalLens = lensClip(), originalDot = diameter();
+    toggle.click();
+    adjust("laser-scale", 150);
+    check(Math.abs(diameter() - originalDot * 1.5) < 0.1 && spot() === originalSpot, "pointer size must be independent");
+    adjust("spotlight-scale", 50);
+    const smallSpot = spot();
+    check(smallSpot !== originalSpot && lensClip() === originalLens, "spotlight size changed the lens");
+    adjust("lens-scale", 200);
+    adjust("zoom-factor", 3);
+    check(spot() === smallSpot && lensClip() !== originalLens, "lens size changed the spotlight");
+    document.getElementById("zoom-factor").focus();
+    check(!key("ArrowRight"), "a focused slider accepted a sizing key");
+    stage.click();
+    check(panel.hidden && document.getElementById("position").textContent === "1 / 4", "dismissing sizes advanced the page");
+    document.getElementById("zoom").click();
+    key("ArrowRight");
+    const rect = stage.getBoundingClientRect();
+    stage.dispatchEvent(new PointerEvent("pointermove", {
+      pointerType: "mouse", clientX: rect.x + rect.width / 2, clientY: rect.y + rect.height / 2, bubbles: true,
+    }));
+    const view = document.getElementById("lens-view");
+    check(Math.abs(view.getBoundingClientRect().width - 3 * rect.width) < 1, "slide navigation lost the 3x magnification");
+    check(Math.abs(diameter() - originalDot * 1.5) < 0.1, "slide navigation lost the pointer size");
+  }
+
+  async function checkDemo() {
+    await checkSlideNavigation();
     checkPointerTools();
     const moon = '[data-object="moon"]';
     const origin = boxes(moon)[0];
@@ -139,6 +232,7 @@
     check(backOut.x > 0 && backIn.x < 0, "backward push must reverse direction");
     key("Home");
     check(boxes(".frame").length === 1 && boxes(moon).length === 1, "jump must clean up interrupted transitions");
+    checkToolSizes();
   }
 
   function checkOverlays() {
@@ -217,10 +311,45 @@
           "interrupting a local transition must restore the destination");
   }
 
+  async function checkImagePages() {
+    const frameImage = () => document.querySelector("#slides .frame:last-child image");
+    // The second page should prepare during the title slide without changing the stage.
+    for (let i = 0; i < 150 && document.getElementById("tdp-image-0"); i++) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    check(!document.getElementById("tdp-image-0") && !frameImage(), "the upcoming photo was not prepared");
+    key("ArrowRight");
+    const url = frameImage().getAttribute("href");
+    check(url.startsWith("blob:"), "the projected frame must use a shared image resource");
+    const photo = new Image();
+    photo.src = url;
+    await photo.decode();
+    check(photo.naturalWidth === 4 && photo.naturalHeight === 4, "original photo dimensions changed");
+    key("z");
+    const mirror = document.querySelector("#lens-view").shadowRoot.querySelector("image");
+    check(mirror.getAttribute("href") === url, "the lens lost the photo");
+    key("End");
+    key("ArrowLeft");
+    check(frameImage().getAttribute("href") === url && document.getElementById("position").textContent.includes("2/2"),
+          "a jump or reverse step lost the shared photo");
+    key("g");
+    const preview = document.querySelectorAll(".slide-choice img")[1];
+    await preview.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = preview.naturalWidth;
+    canvas.height = preview.naturalHeight;
+    const context = canvas.getContext("2d");
+    context.drawImage(preview, 0, 0);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    check(pixels.some((value, i) => i % 4 === 0 && value === 45 && pixels[i + 1] === 136 && pixels[i + 2] === 90),
+          "the thumbnail must contain the actual photo");
+  }
+
   try {
-    if (location.pathname === "/overlays") checkOverlays();
+    if (location.pathname === "/images") await checkImagePages();
+    else if (location.pathname === "/overlays") checkOverlays();
     else if (location.pathname === "/alternatives") checkAlternatives();
-    else checkDemo();
+    else await checkDemo();
     result = "passed";
   } catch (error) {
     result = error.stack;

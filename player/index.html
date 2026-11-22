@@ -7,7 +7,7 @@
 <style>@@CSS@@</style>
 </head>
 <body>
-<main id="stage" data-tool="pointer" aria-label="スライド投影画面">
+<main id="stage" tabindex="-1" data-tool="pointer" aria-label="スライド投影画面">
   <div id="slides"></div>
   <div id="lens" aria-hidden="true" inert>
     <div id="lens-view"></div>
@@ -16,13 +16,46 @@
 </main>
 <nav id="controls" aria-label="投影操作">
   <button id="prev" type="button" aria-label="前へ" title="前へ (←)"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
-  <output id="position" aria-live="polite"></output>
+  <button id="show-overview" type="button" aria-label="スライド一覧を開く" aria-describedby="position" aria-haspopup="dialog" aria-controls="overview" aria-keyshortcuts="G" title="スライド一覧 (G)">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>
+    <output id="position" aria-live="polite"></output>
+  </button>
   <button id="next" type="button" aria-label="次へ" title="次へ (→)"><svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg></button>
   <button id="toggle-laser" type="button" aria-label="レーザーポインタ" aria-pressed="true" aria-keyshortcuts="P" title="レーザーポインタの表示切り替え (P)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/></svg></button>
   <button id="spotlight" type="button" aria-label="スポットライト" aria-pressed="false" aria-keyshortcuts="S" title="スポットライト (S)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2"/><circle cx="12" cy="12" r="3"/></svg></button>
-  <button id="zoom" type="button" aria-label="円形ルーペ（2倍）" aria-pressed="false" aria-keyshortcuts="Z" title="円形ルーペ（2倍） (Z)"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5M7 10h6m-3-3v6"/></svg></button>
+  <button id="zoom" type="button" aria-label="円形ルーペ" aria-pressed="false" aria-keyshortcuts="Z" title="円形ルーペ (Z)"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5M7 10h6m-3-3v6"/></svg></button>
+  <button id="toggle-sizes" type="button" aria-expanded="false" aria-controls="tool-sizes" title="投影ツールのサイズを調整"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h10m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>サイズ</button>
+  <section id="tool-sizes" aria-label="投影ツールのサイズ" hidden>
+    <label for="laser-scale">ポインタの直径</label><output for="laser-scale"></output>
+    <input id="laser-scale" type="range" min="50" max="200" step="10" value="100">
+    <label for="spotlight-scale">スポットライトの直径</label><output for="spotlight-scale"></output>
+    <input id="spotlight-scale" type="range" min="50" max="200" step="10" value="100">
+    <label for="lens-scale">ルーペの直径</label><output for="lens-scale"></output>
+    <input id="lens-scale" type="range" min="50" max="200" step="10" value="100">
+    <label for="zoom-factor">ルーペの拡大倍率</label><output for="zoom-factor"></output>
+    <input id="zoom-factor" type="range" min="1.5" max="4" step="0.25" value="2">
+  </section>
   <button id="fullscreen" type="button" aria-label="全画面" title="全画面 (F)"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button>
 </nav>
+<dialog id="overview" aria-labelledby="overview-title">
+  <header class="overview-header">
+    <h1 id="overview-title">スライド一覧</h1>
+    <form id="jump-form">
+      <label for="slide-number">スライド番号</label>
+      <input id="slide-number" type="number" min="1" required inputmode="numeric" autocomplete="off" enterkeyhint="go">
+      <button type="submit">移動</button>
+    </form>
+    <button id="close-overview" type="button" aria-label="一覧を閉じる" title="一覧を閉じる (Esc)"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  </header>
+  <div id="slide-grid"></div>
+</dialog>
+<template id="slide-preview">
+  <button class="slide-choice" type="button">
+    <img alt="" loading="lazy" decoding="async">
+    <span class="slide-caption"><span class="slide-label"></span><small></small></span>
+  </button>
+</template>
+@@IMAGES@@
 <script type="application/json" id="deck">@@DECK@@</script>
 <script>@@JS@@</script>
 </body>

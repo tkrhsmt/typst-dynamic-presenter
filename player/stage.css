@@ -12,33 +12,36 @@ body { font: 14px system-ui, sans-serif; color: #fff; touch-action: manipulation
   --focus-x: 50%;
   --focus-y: 50%;
   --focus-radius: clamp(48px, 13vmin, 200px);
+  --spotlight-radius: calc(var(--focus-radius) * var(--spotlight-scale, 1));
+  --lens-radius: calc(var(--focus-radius) * var(--lens-scale, 1));
   inset: 50% auto auto 50%; transform: translate(-50%, -50%);
   width: min(100vw, calc(100vh * var(--aspect, 1.77778)));
   aspect-ratio: var(--aspect, 1.77778);
 }
 #lens {
   display: none; pointer-events: none;
-  clip-path: circle(var(--focus-radius) at var(--focus-x) var(--focus-y));
+  clip-path: circle(var(--lens-radius) at var(--focus-x) var(--focus-y));
 }
 #stage[data-tool="zoom"].pointing #lens { display: block; }
 #lens-view {
   transform-origin: var(--focus-x) var(--focus-y);
-  transform: scale(2);
+  transform: scale(var(--zoom-factor, 2));
 }
 #lens::after {
   content: ""; position: absolute; left: var(--focus-x); top: var(--focus-y);
-  width: calc(2 * var(--focus-radius)); aspect-ratio: 1;
+  width: calc(2 * var(--lens-radius)); aspect-ratio: 1;
   border-radius: 50%; transform: translate(-50%, -50%);
   box-shadow: inset 0 0 0 2px white, inset 0 0 0 3px #0009;
 }
 #stage[data-tool="spotlight"]::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: radial-gradient(circle at var(--focus-x) var(--focus-y),
-    transparent var(--focus-radius), rgb(0 0 0 / 72%) calc(var(--focus-radius) * 1.15));
+    transparent var(--spotlight-radius), rgb(0 0 0 / 72%) calc(var(--spotlight-radius) * 1.15));
 }
 #laser {
   position: absolute; z-index: 1; left: var(--focus-x); top: var(--focus-y);
-  width: clamp(11px, 1.4vmin, 20px); aspect-ratio: 1; transform: translate(-50%, -50%);
+  width: calc(clamp(11px, 1.4vmin, 20px) * var(--laser-scale, 1));
+  aspect-ratio: 1; transform: translate(-50%, -50%);
   border: 2px solid white; border-radius: 50%; background: #ed313d;
   box-shadow: 0 0 0 1px #0008, 0 0 6px #ac152b80;
   pointer-events: none; visibility: hidden;
@@ -56,15 +59,76 @@ body { font: 14px system-ui, sans-serif; color: #fff; touch-action: manipulation
   opacity: 1; pointer-events: auto; transform: translate(-50%, 0);
 }
 button {
-  width: 40px; height: 38px; border: 0; border-radius: 7px;
+  border: 0; border-radius: 7px; font: inherit;
   display: grid; place-items: center; background: transparent; color: inherit; cursor: pointer;
 }
+#controls button, #close-overview { width: 40px; height: 38px; }
 button:hover, button:focus-visible { background: #ffffff20; }
-button[aria-pressed="true"] { background: #29444a; color: #b7eff2; }
+button[aria-pressed="true"], button[aria-expanded="true"] { background: #29444a; color: #b7eff2; }
 button:focus-visible { outline: 2px solid #ade9ee; }
 button:disabled { opacity: .28; cursor: default; }
 button svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; }
-#position { padding: 0 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#controls #show-overview { display: flex; align-items: center; gap: 6px; width: auto; }
+#show-overview svg { width: 16px; flex: none; }
+#position { font-variant-numeric: tabular-nums; white-space: nowrap; }
 #position small { color: #c0cadd; margin-left: 8px; }
+#controls #toggle-sizes { display: flex; align-items: center; gap: 4px; width: auto; white-space: nowrap; }
+#tool-sizes {
+  position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  width: min(280px, calc(100vw - 24px)); max-height: calc(100dvh - 80px); overflow-y: auto;
+  padding: 14px 16px; border-radius: 12px; border: 1px solid #ffffff30;
+  background: #171b20; box-shadow: 0 4px 20px #0004;
+}
+#tool-sizes:not([hidden]) { display: grid; grid-template-columns: 1fr auto; align-items: baseline; }
+#tool-sizes output { color: #b7eff2; font-variant-numeric: tabular-nums; text-align: right; }
+#tool-sizes input {
+  grid-column: 1 / -1; width: 100%; height: 24px; margin: 0;
+  accent-color: #92dbdd; cursor: pointer; touch-action: pan-y;
+}
+#tool-sizes input + label { margin-top: 7px; }
 #fullscreen { border-left: 1px solid #ffffff30; border-radius: 0 7px 7px 0; }
+#overview {
+  width: min(960px, calc(100% - 24px)); max-height: calc(100% - 24px);
+  padding: 0; border: 1px solid #ffffff30; border-radius: 14px;
+  background: #171b20; color: #fff; color-scheme: dark;
+  box-shadow: 0 16px 64px #0008;
+}
+#overview[open] { display: flex; flex-direction: column; }
+#overview::backdrop { background: rgb(0 0 0 / 78%); }
+.overview-header {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  padding: 12px 16px; border-bottom: 1px solid #ffffff25;
+}
+.overview-header h1 { margin: 0 auto 0 0; font-size: 1.2rem; }
+#jump-form { display: flex; align-items: center; gap: 8px; }
+#slide-number {
+  width: 7ch; padding: 6px; border: 1px solid #6e7884; border-radius: 5px;
+  font: inherit; font-variant-numeric: tabular-nums; background: #101419; color: inherit;
+}
+#jump-form button { padding: 6px 12px; background: #29444a; color: #cbf3f5; }
+#slide-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
+  grid-auto-rows: max-content; align-content: start; scroll-padding-block: 6px;
+  gap: 12px; padding: 16px; overflow-y: auto; overscroll-behavior: contain;
+}
+.slide-choice {
+  display: flex; flex-direction: column; align-items: stretch;
+  padding: 0; min-width: 0; overflow: hidden; text-align: left;
+  border: 2px solid #414951; background: #222930;
+}
+.slide-choice[aria-current="page"] { border-color: #92dbdd; background: #29444a; }
+.slide-choice:focus-visible { outline-offset: 2px; }
+.slide-choice img {
+  display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000;
+}
+.slide-caption { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; padding: 8px; }
+.slide-caption small { color: #c0cadd; }
+@media (max-width: 520px) {
+  #controls { gap: 1px; }
+  #controls button { width: 32px; padding: 3px; }
+  #toggle-sizes svg { display: none; }
+  #position small { display: block; margin: 0; font-size: 10px; }
+  #jump-form { order: 1; width: 100%; }
+  #slide-grid { grid-template-columns: repeat(auto-fill, minmax(min(120px, 100%), 1fr)); gap: 8px; padding: 12px; }
+}
 @media (prefers-reduced-motion: reduce) { #controls { transition: none; } }

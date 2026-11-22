@@ -1,10 +1,12 @@
 """Compile through the CLI. Set CHROMIUM to a Chromium binary to exercise playback."""
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import base64
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -129,6 +131,32 @@ class PresenterTest(unittest.TestCase):
                             parent[index:index + 1] = list(child)
                 printed = ET.parse(self.tmp / f"equation-{i}.svg").getroot()
                 self.assertEqual(ET.tostring(projected), ET.tostring(printed))
+
+    def test_images_shared_across_steps(self):
+        # A 4x4 opaque green PNG, reused at two sizes and across a pause.
+        encoded = ("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAA"
+                   "EElEQVR4nGPQ7YiCIwbiOAC10xDxbf4XVQAAAABJRU5ErkJggg==")
+        (self.tmp / "photo.png").write_bytes(base64.b64decode(encoded))
+        source = self.tmp / "images.typ"
+        source.write_text(
+            '#import "@preview/touying:0.8.0": *\n#import themes.simple: simple-theme, slide\n'
+            '#show: simple-theme\n#slide[Start]\n'
+            '#slide[#image("photo.png", width: 90pt) #pause More]\n'
+            '#slide[#image("photo.png", width: 160pt)]', encoding="utf-8")
+        subprocess.run([*CLI, source, "--build-only"], check=True)
+        html = source.with_suffix(".html").read_text(encoding="utf-8")
+        deck = deck_data(html)
+        self.assertEqual(deck["starts"], [1, 2, 4])
+        self.assertEqual(html.count(encoded), 1)
+        self.assertEqual([p.get("images", []) for p in deck["pages"]], [[], [0], [0], [0]])
+        for i, page in enumerate(deck["pages"]):
+            self.assertNotIn("data:image/", page["svg"])
+            self.assertEqual("preview" in page, i in (1, 3))
+            if "preview" in page:
+                thumb = base64.b64decode(page["preview"].split(",", 1)[1])
+                self.assertLessEqual(max(struct.unpack(">II", thumb[16:24])), 480)
+        if os.environ.get("CHROMIUM"):
+            self.check_playback("images", html)
 
     def test_invalid_deck_preserves_existing_output(self):
         shutil.copy(ROOT / "presenter.typ", self.tmp)

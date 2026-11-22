@@ -22,7 +22,7 @@ pipx install .
 typst-present --help
 ```
 
-wheel を受け取った場合は、そのディレクトリで `pipx install ./typst_dynamic_presenter-0.3.1-py3-none-any.whl` を実行します。すでに有効な Python 仮想環境を使っている場合は、ソースのルートで `python -m pip install .` でも導入できます。
+wheel を受け取った場合は、そのディレクトリで `pipx install ./typst_dynamic_presenter-0.5.0-py3-none-any.whl` を実行します。以前の版を pipx で導入済みの場合は `--force` を付けて更新し、原稿を再変換します。すでに有効な Python 仮想環境を使っている場合は、ソースのルートで `python -m pip install .` でも導入できます。
 
 ## 原稿とヘルパーを同じ場所に置く
 {: #manuscript}
